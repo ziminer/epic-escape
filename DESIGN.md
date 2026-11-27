@@ -1,0 +1,95 @@
+# Epic Escape — Prototype Design
+
+An endless fantasy escape game. The hero flees bands of humanoid hunters. Riding creatures is how you escape (and ram hunters down), and your bow is how you fight back, but only on foot. The land itself is dangerous too.
+
+## Platform & tech
+- Runs in the browser, built in 3D with Three.js. Serve the folder over http (see README).
+- Low-poly 3D world seen from an angled chase camera tilted overhead, which zooms out a little at high speed.
+
+## Controls (keyboard + mouse)
+| Input | Action |
+|---|---|
+| WASD / Arrows | Move / steer |
+| Left click (hold) / Space | Shoot the bow toward the cursor / in the facing direction |
+| Right click / F | Sword slash: backup melee that also cuts arrows and spells out of the air |
+| E | Mount / dismount a nearby creature |
+| Shift | Dash on foot (brief i-frames) / gallop boost when mounted |
+| P / Esc | Pause |
+
+## Core rule: no shooting from the saddle
+- **Nobody shoots or swings a sword while mounted, neither the hero nor enemies.** To use weapons, you have to get off.
+- **Two exceptions.** Orc Hunters and Dark Knights ram from their mounts, and Dark Mages drop spell-bombs from their griffins (see Hunters). The hero can charge a mount into hunters to hurt them. The hit only lands above about half the creature's top speed. Damage scales with speed, so a gallop hits harder, and the target is knocked back and stunned briefly. Griffins are too light to ram.
+- Attacks on a rider hit the creature first. When a creature's health reaches zero, the rider is thrown off.
+
+## Game loop: endless survival
+- The threat level rises over time (6 tiers: Noticed → Hunted → Pursued → Besieged → Doomed → Legendary). Each tier spawns more enemies, spawns them faster, adds new hunter types, and puts more of them on mounts.
+- Score = time survived + gold collected + kills. The best score is saved locally.
+- A run ends when the hero's health reaches zero.
+
+## Weapons
+- **Hunter's Bow (primary):** fast arrows aimed at the cursor; hold to keep firing. Trees, rocks and pillars block arrows.
+- **Sword (backup):** short-range slash for hunters who get too close. It can also destroy incoming projectiles.
+
+## Creatures (anyone can ride any of them)
+| Creature | Speed | Health | Ram (full speed) | Special | Where it comes from |
+|---|---|---|---|---|---|
+| Moonmane Horse | Fast | Low | 22 | — | Roams wild; Dark Knights ride them |
+| War Boar | Slowest | High | 34 | Smashes through trees, rocks and webs | Roams wild; Orc Hunters ride them |
+| Griffin | Fast | Lowest | none | Flies over terrain, webs and Gloom Maws | Roams wild; Dark Mages ride them |
+| Dire Wolf | Fast | Low | 16 | — | Only from Goblin riders (steal one!) |
+| Wyvern | Fastest | High | 42 | Flies; swoops to ram hunters on the ground too | Only from Wraith riders (steal one!) |
+
+- Wild creatures roam the map. Walk up and press E to ride.
+- When an enemy rider dismounts to attack, their creature stands nearby. You can steal it, and they'll run back to remount it if you get away.
+
+## Hunters (all humanoid, ranged, and always mounted)
+| Tier | Hunter | Weapon | Arrives on |
+|---|---|---|---|
+| 1 | Goblin Archers | Short bow | Dire Wolves |
+| 2 | Orc Hunters | Their boar (ram); heavy bow once unhorsed | War Boars |
+| 3 | Dark Mages | Spell-bombs dropped from the saddle; slow homing hexes once grounded | Griffins |
+| 4 | Dark Knights | Couched lance (ram); crossbow once unhorsed | Horses |
+| 5 | Wraiths | Spectral staff; drift through terrain on foot | Wyverns |
+
+- Every hunter arrives mounted and must dismount to shoot. Riders gallop toward you, dismount within range, then keep their distance, strafe, and shoot.
+- **Orc Hunters and Dark Knights are the exception: they never get off.** They charge on their mounts and ram you (orcs about 16 damage, knights about 14, more at speed). They knock you aside, thunder past, then wheel round for another pass about every 2.5 seconds. Orc boars smash through trees on the way. Knight horses are faster, and knights carry lances that they hold raised while riding and level at you when they charge. Kill the mount and the rider falls back to its bow or crossbow.
+- **Dark Mages stay on their griffins too.** They circle about 6 units above you and every 2–3 seconds drop a spell-bomb. A purple ring marks where it will land (it leads your movement a little), and it lands about a second later in a 2.2-unit burst for 16 damage that knocks you back. Run out of the ring to dodge it. Flyers are above the blast. Kill the griffin and the mage casts homing hexes on foot.
+- Arrows and spells are deliberately slow, so you can read and dodge them.
+- There's a short wind-up before each shot (the arm rises and staff orbs swell). That's your window to dodge or slash the shot.
+- Hunters on foot also shove you if they touch you.
+
+## Hunter traps
+From threat level 2 (Hunted), about every 9–14 seconds (faster from level 4), the hunters barricade the way **24–30 units ahead of where you're running**. Traps only appear while hunters are around, and never while you're flying.
+- **Barricades:** a line of spiked log barricades rises out of the ground across your path, with dust and a warning hint ("The hunters have barricaded the way ahead!"). They block everyone's movement and arrows. Crashing into one at speed costs 10 damage (your mount first). War boars smash straight through. Barricades fall apart after 40 seconds.
+- **Snares:** one gap in each barricade line hides a steel snare. It bites for 10 damage and holds you for 1.3 seconds; dash or gallop to wrench free. Hunters know where their snares are, so only you can trigger them.
+- On the minimap, barricades show as small brown dots. Snares don't appear there.
+
+## World: four lands
+The world is endless and procedurally generated. A single slow noise field decides the land, so the lands always come in the same order: **Greenwood → Scorched Sands → Gloomwood → Burning Wastes**. Each only borders its neighbours in that chain. Roughly 43% of the map is Greenwood, 21% Sands, 18% Gloomwood and 18% Burning Wastes. The lands are large: a straight ride across the Sands or the Gloomwood is typically about 150 units (roughly 13 seconds on a horse, about 25 on foot), and the Greenwood and Burning Wastes are bigger still. The start area is always Greenwood, and the first border is usually a few hundred units away. The ground, sky, fog and light blend across each border, and a banner names each land as you enter it. Every run starts in the Greenwood.
+
+| Land | Looks like | Hazard |
+|---|---|---|
+| The Greenwood | Meadows, forests, ponds, rocks, ruins | **Spiderwebs**: anyone who runs into one is stuck nearly still for 1.6s, then the web tears. Dash or gallop to break free at once. Boars barge straight through. |
+| The Scorched Sands | Sand, cacti, sandstone, bones, rare oases | **Dust devils** wander the sands. They sweep up anyone they touch (8 damage), whirl them round the funnel high in the air for about a second, then toss them out spinning. You can't act while you're held, and you land wherever you're thrown, lava included. They also swallow arrows and spells that pass through. |
+| The Gloomwood | Dark pines, dead trees, glowing mushrooms, bogs | **Gloom Maws** never move, but they turn their jaws toward anyone near and open wider as you approach. Touching one means being devoured outright, mount and all. Flyers pass over safely. |
+| The Burning Wastes | An ash shore, then black volcanic rock cut by winding rivers and lakes of glowing lava. The rivers swell and pinch, and where they pinch shut the rock forms natural causeways across. Ridges and spurs reach out into the lava, with hexagonal basalt column clusters, crusted boulders along the banks, embers and rising sparks. Deeper in, the rivers widen and lakes take over (about half the ground is lava). | **Lava**: anyone on the ground who steps into it burns up instantly, mount and all. Flyers are safe, but dismounting over lava is fatal. Hunters never wander or get jostled in, but a ram knocks them in. |
+
+- In the Burning Wastes the minimap shows the lava in orange at fine detail, so you can spot the rock crossings and plan a route. A hint warns "Lava below! Don't dismount here." while you fly over it.
+- Hazards treat the hero and hunters the same, so you can lure hunters into webs, dust devils and maws. Kills by hazards count toward your score.
+- Trees, cacti, rocks and pillars block movement and projectiles, so use them as cover. Water slows anyone on the ground.
+- Pickups: gold coins and healing potions, plus drops from defeated hunters. Both bob, spin and glow: coins are chunky gold voxel coins on a golden ground ring, and potions are glass bottles of glowing red draught with a heart label, a pink ring and a faint beam of light so you can spot them from afar. (Apples on trees are scenery.)
+
+## HUD
+- Health bar, mount health bar, weapon line, dash cooldown.
+- Threat meter (skulls) and a banner when new hunters or riders join.
+- Small health bars float over any hunter you've hurt: red for the hunter, plus a gold bar for their mount once it has taken damage.
+- Minimap, tinted by land: hunters on foot (red), mounted hunters (orange), free creatures (gold), potions (pink), dust devils (sand), Gloom Maws (purple).
+- Hints such as "[E] Ride the Dire Wolf", "Dismount with [E] to attack", "Caught in a web! [Shift] to tear free" and "A Gloom Maw! Don't touch it".
+
+## Art style
+- Voxel look: the hero, hunters, creatures, trees, pines, bushes, flowers and mushrooms are all built from blocks, with faces, boots, belts, armour, saddles with stirrups, manes, tusks, feathers and spines.
+- Each model's blocks are merged into one mesh (per moving part for characters), so the extra detail doesn't cost frame rate.
+- Voxel grass blades cover the ground, coloured by land, and the ground has subtle colour variation. Filmic tone mapping softens the lighting.
+
+## Out of scope for now
+Dragon mount, weapon upgrades, phone/touch controls, sound.

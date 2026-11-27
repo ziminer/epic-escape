@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Epic Escape</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;800&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --gold: #e8c46a;
+    --ink: #f4ead2;
+    --panel: rgba(20, 16, 10, 0.62);
+    --edge: rgba(232, 196, 106, 0.45);
+  }
+  html, body { margin: 0; height: 100%; background: #0b0f0a; overflow: hidden; user-select: none; }
+  body { font-family: 'Cinzel', Georgia, 'Times New Roman', serif; color: var(--ink); }
+  canvas#view { display: block; cursor: crosshair; }
+  .hidden { display: none !important; }
+
+  /* ---------- HUD ---------- */
+  #hud { position: fixed; inset: 0; pointer-events: none; }
+  #bars { position: absolute; top: 16px; left: 16px; width: 260px; padding: 12px 14px; background: var(--panel); border: 1px solid var(--edge); border-radius: 10px; }
+  .bar { margin-bottom: 8px; }
+  .lbl { font-size: 12px; letter-spacing: 0.08em; margin-bottom: 3px; color: var(--gold); }
+  .track { height: 12px; background: rgba(0,0,0,0.5); border-radius: 6px; overflow: hidden; border: 1px solid rgba(255,255,255,0.12); }
+  .fill { height: 100%; width: 100%; transition: width 0.12s linear; }
+  .fill.hp { background: linear-gradient(90deg, #8e1b1b, #e0473a); }
+  .fill.mount { background: linear-gradient(90deg, #7a5a1e, #e8c46a); }
+  .ability { font-size: 12px; opacity: 0.9; }
+  #dashTxt.ready { color: #9fe39f; }
+
+  #threat { position: absolute; top: 16px; left: 50%; transform: translateX(-50%); text-align: center; padding: 8px 18px; background: var(--panel); border: 1px solid var(--edge); border-radius: 10px; }
+  #skulls { font-size: 22px; letter-spacing: 4px; }
+  #skulls span { opacity: 0.22; transition: opacity 0.3s, color 0.3s; }
+  #skulls span.on { opacity: 1; color: #ff6a4d; text-shadow: 0 0 8px rgba(255, 80, 40, 0.7); }
+  #threatName { font-size: 13px; letter-spacing: 0.15em; color: var(--gold); }
+
+  #minimap { position: absolute; top: 16px; right: 16px; width: 180px; height: 180px; border-radius: 50%; border: 2px solid var(--edge); background: rgba(20, 30, 15, 0.7); }
+
+  #stats { position: absolute; left: 16px; bottom: 16px; padding: 10px 14px; background: var(--panel); border: 1px solid var(--edge); border-radius: 10px; font-size: 15px; line-height: 1.5; }
+  #stats b { color: var(--gold); }
+  #hint { position: absolute; left: 50%; bottom: 110px; transform: translateX(-50%); font-size: 18px; padding: 8px 18px; background: var(--panel); border: 1px solid var(--edge); border-radius: 10px; }
+  #hint:empty { display: none; }
+  #banner { position: absolute; top: 22%; left: 0; right: 0; text-align: center; opacity: 0; transition: opacity 0.4s; text-shadow: 0 2px 12px rgba(0,0,0,0.8); }
+  #banner.show { opacity: 1; }
+  #bannerT { font-size: 38px; font-weight: 800; color: var(--gold); letter-spacing: 0.06em; }
+  #bannerS { font-size: 18px; margin-top: 6px; }
+  #hurt { position: fixed; inset: 0; pointer-events: none; opacity: 0; background: radial-gradient(ellipse at center, rgba(0,0,0,0) 45%, rgba(170, 0, 0, 0.75) 100%); }
+
+  /* ---------- Screens ---------- */
+  .screen { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; background: radial-gradient(ellipse at center, rgba(10, 8, 4, 0.35), rgba(10, 8, 4, 0.8)); }
+  .card { text-align: center; max-width: 560px; padding: 28px 32px; margin: 16px; background: rgba(20, 16, 10, 0.72); border: 1px solid var(--edge); border-radius: 14px; box-shadow: 0 10px 40px rgba(0,0,0,0.5); }
+  h1 { margin: 0; font-size: 64px; font-weight: 800; letter-spacing: 0.06em; color: var(--gold); text-shadow: 0 3px 0 #6b4a14, 0 0 30px rgba(232, 196, 106, 0.35); }
+  h2 { margin: 0 0 8px; font-size: 40px; color: #ff7a5c; }
+  .tag { margin: 6px 0 20px; font-size: 16px; opacity: 0.9; }
+  .controls { display: grid; grid-template-columns: auto auto; gap: 6px 18px; justify-content: center; text-align: left; font-size: 14px; margin-bottom: 22px; font-family: Georgia, serif; }
+  .controls kbd { font-family: 'Cinzel', Georgia, serif; color: var(--gold); }
+  button { font-family: inherit; font-size: 20px; font-weight: 800; letter-spacing: 0.08em; color: #24180a; background: linear-gradient(#f3d58a, #c99a3c); border: 0; border-radius: 10px; padding: 12px 34px; cursor: pointer; box-shadow: 0 4px 0 #7a5a1e; }
+  button:hover { filter: brightness(1.08); }
+  .small { font-size: 13px; opacity: 0.75; margin-top: 14px; font-family: Georgia, serif; }
+  #overStats { font-size: 18px; line-height: 1.7; margin-bottom: 20px; }
+  #overStats b { color: var(--gold); }
+  #err { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; text-align: center; padding: 24px; font-family: Georgia, serif; }
+
+  @media (max-width: 700px) {
+    h1 { font-size: 40px; }
+    #minimap { width: 110px; height: 110px; }
+    #bars { width: 190px; }
+  }
+</style>
+<script type="importmap">
+  { "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js" } }
+</script>
+</head>
+<body>
+<canvas id="view"></canvas>
+
+<div id="hud" class="hidden">
+  <div id="bars">
+    <div class="bar"><div class="lbl">Hero</div><div class="track"><div id="hpFill" class="fill hp"></div></div></div>
+    <div class="bar hidden" id="mountBar"><div class="lbl" id="mountName">Mount</div><div class="track"><div id="mhpFill" class="fill mount"></div></div></div>
+    <div class="ability"><span id="weaponTxt">Hunter's Bow · [F] Sword</span> · <span id="dashTxt" class="ready">Dash ready</span></div>
+  </div>
+  <div id="threat"><div id="skulls"></div><div id="threatName">Noticed</div></div>
+  <canvas id="minimap" width="360" height="360"></canvas>
+  <div id="stats"></div>
+  <div id="hint"></div>
+  <div id="banner"><div id="bannerT"></div><div id="bannerS"></div></div>
+</div>
+<div id="hurt"></div>
+
+<div id="menu" class="screen">
+  <div class="card">
+    <h1>Epic Escape</h1>
+    <div class="tag">The hunt is on. Ride to escape, ram or dismount to fight, steal your hunters' beasts, and mind the land itself.</div>
+    <div class="controls">
+      <kbd>WASD / Arrows</kbd><span>Move &amp; steer</span>
+      <kbd>Click (hold) / Space</kbd><span>Shoot your bow toward the cursor (on foot)</span>
+      <kbd>Right-click / F</kbd><span>Sword slash (also cuts down arrows &amp; spells)</span>
+      <kbd>E</kbd><span>Mount / dismount a creature (no shooting while riding, but you can ram)</span>
+      <kbd>Shift</kbd><span>Dash (on foot) · Gallop boost (riding)</span>
+      <kbd>P / Esc</kbd><span>Pause</span>
+    </div>
+    <button id="startBtn">Begin the Escape</button>
+    <div class="small" id="bestTxt"></div>
+  </div>
+</div>
+
+<div id="over" class="screen hidden">
+  <div class="card">
+    <h2>You Have Fallen</h2>
+    <div class="tag" id="overCause"></div>
+    <div id="overStats"></div>
+    <button id="againBtn">Ride Again</button>
+    <div class="small">or press Enter</div>
+  </div>
+</div>
+
+<div id="pause" class="screen hidden">
+  <div class="card"><h2 style="color:var(--gold)">Paused</h2><div class="small">Press P or Esc to resume</div></div>
+</div>
+
+<div id="err" class="hidden">
+  <div class="card">
+    <h2>Couldn't start the game</h2>
+    <div class="tag">The 3D engine didn't load. You need an internet connection (Three.js loads from a CDN), and the game must be served over http, for example by running <code>python3 -m http.server</code> in this folder and opening http://localhost:8000.</div>
+  </div>
+</div>
+
+<script>
+  setTimeout(function () { if (!window.__epicLoaded) document.getElementById('err').classList.remove('hidden'); }, 6000);
+</script>
+<script type="module" src="game.js"></script>
+</body>
+</html>
