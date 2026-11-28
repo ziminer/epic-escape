@@ -73,6 +73,9 @@ const SHOTS = {
   hex:       { kind: 'orb',   speed: 7,  color: '#c070ff', size: 0.32, homing: 1.0 },
   soul:      { kind: 'orb',   speed: 9,  color: '#bff7f4', size: 0.26, homing: 0.7 },
   heroArrow: { kind: 'arrow', speed: 19, color: '#f2c641' },
+  heroBolt:  { kind: 'arrow', speed: 26, color: '#7fd0ff', scale: 1.25 },
+  fireball:  { kind: 'orb',   speed: 14, color: '#ff8a2a', size: 0.3 },
+  knife:     { kind: 'knife', speed: 22, color: '#dfe7ee' },
 };
 
 // All enemies are humanoids and every one arrives mounted. They can only attack on foot,
@@ -85,17 +88,50 @@ const SHOTS = {
 // thunders past, then wheels round for another pass. On foot (creature killed) it falls back to its bow.
 const ET = {
   goblin: { name: 'Goblin Archers', one: 'Goblin Archer', lvl: 1, hp: 20,  speed: 6.2, dmg: 5,  r: 0.4,  w: 10, weapon: 'bow',   shot: 'arrow', sdmg: 6,  range: 13, cd: [1.6, 2.4], aim: 0.45, ride: 'wolf' },
-  orc:    { name: 'Orc Hunters',    one: 'Orc Hunter',    lvl: 2, hp: 110, speed: 5.6, dmg: 14, r: 0.7,  w: 5,  weapon: 'bow',   shot: 'heavy', sdmg: 14, range: 14, cd: [2.4, 3.2], aim: 0.6,  ride: 'boar', rammer: true, ramDmg: 16 },
+  orc:    { name: 'Orc Hunters',    one: 'Orc Hunter',    lvl: 2, hp: 110, speed: 5.6, dmg: 14, r: 0.7,  w: 8,  weapon: 'bow',   shot: 'heavy', sdmg: 14, range: 14, cd: [2.4, 3.2], aim: 0.6,  ride: 'boar', rammer: true, ramDmg: 16 },
   mage:   { name: 'Dark Mages',     one: 'Dark Mage',     lvl: 3, hp: 45,  speed: 6.0, dmg: 6,  r: 0.45, w: 3,  weapon: 'staff', shot: 'hex',   sdmg: 14, range: 16, cd: [2.0, 3.0], aim: 0.6,  ride: 'griffin', bomber: true, bomb: { dmg: 16, r: 2.2, fall: 1.1, cd: [2.2, 3.2], orbit: 6 } },
   knight: { name: 'Dark Knights',   one: 'Dark Knight',   lvl: 4, hp: 150, speed: 7.0, dmg: 16, r: 0.6,  w: 4,  weapon: 'crossbow', shot: 'bolt', sdmg: 12, range: 15, cd: [1.5, 2.2], aim: 0.4, ride: 'horse', rammer: true, ramDmg: 14 },
   wraith: { name: 'Wraiths',        one: 'Wraith',        lvl: 5, hp: 55,  speed: 7.6, dmg: 10, r: 0.5,  w: 3,  weapon: 'staff', shot: 'soul',  sdmg: 10, range: 14, cd: [1.6, 2.4], aim: 0.4,  ride: 'wyvern', ghost: true, hover: 0.35 },
 };
 const ET_LIST = Object.keys(ET);
 const LV_T = [0, 25, 55, 90, 135, 190];
+// Orc boar riders: from this threat level, keep at least `min` charging at you; slow boars spawn within `spread` radians of your heading
+const ORC_HUNT = { minLevel: 2, min: 2, spread: 1.0 };
+// Outrunning the hunt: while you move faster than `speed`, hunters more than `behind` units back (and behind you)
+// give up and vanish, and fresh ones spawn ahead (within `spread` radians of your heading, `ahead` of the time).
+// Anyone beyond `far` vanishes regardless. `respawn`: seconds until a replacement after one gives up.
+const PURSUIT = { speed: 4, behind: 55, far: 100, spread: 1.1, ahead: 0.8, respawn: 0.8 };
 const LV_NAME = ['Noticed', 'Hunted', 'Pursued', 'Besieged', 'Doomed', 'Legendary'];
 
-const BOW = { dmg: 24, cd: 0.35, life: 1.3, knock: 4 };
-const SWORD = { dmg: 40, reach: 2.1, arc: 1.25, cd: 0.5, swing: 0.22, knock: 10 };
+// Starting loadout, picked on the title screen. Primary weapons (on foot only):
+// shot: projectile type; pierce: hunters a shot passes through; blast: splash on impact; fan: angle offsets of a multi-shot
+const WEAPONS = {
+  bow:      { name: "Hunter's Bow",    desc: 'Quick arrows. Hold to keep firing.',                    shot: 'heroArrow', dmg: 24, cd: 0.35, life: 1.3, knock: 4 },
+  crossbow: { name: 'Heavy Crossbow',  desc: 'Slow to reload. Bolts hit hard and punch through.',     shot: 'heroBolt',  dmg: 52, cd: 0.95, life: 1.1, knock: 9, pierce: 2 },
+  staff:    { name: 'Fire Staff',      desc: 'Fireballs burst on impact, scorching everyone nearby.', shot: 'fireball',  dmg: 26, cd: 0.75, life: 1.3, knock: 6, blast: { r: 2.6, dmg: 18 } },
+  knives:   { name: 'Throwing Knives', desc: 'A fan of three knives. Short range, deadly up close.', shot: 'knife',     dmg: 14, cd: 0.45, life: 0.6, knock: 3, fan: [-0.2, 0, 0.2] },
+};
+// Sidearms: melee swing that also cuts arrows and spells out of the air
+const SIDEARMS = {
+  sword: { name: 'Sword',      desc: 'Balanced, quick slash.',      dmg: 40, reach: 2.1, arc: 1.25, cd: 0.5,  swing: 0.22, knock: 10 },
+  axe:   { name: 'Battle Axe', desc: 'Slow, wide and crushing.',    dmg: 70, reach: 2.0, arc: 1.6,  cd: 0.9,  swing: 0.32, knock: 16 },
+  spear: { name: 'Spear',      desc: 'Long reach, narrow thrust.',  dmg: 46, reach: 3.4, arc: 0.55, cd: 0.55, swing: 0.2,  knock: 12 },
+};
+// Hero appearance options (title screen)
+const LOOKS = {
+  skin:  ['#f1d2b4', '#e8c39e', '#c99a6e', '#9a6a44', '#6b4428'],
+  hair:  ['#6b3d1c', '#2a1d14', '#d8b25a', '#a8401e', '#d9d4c8', '#3b4a8a'],
+  style: ['short', 'long', 'ponytail', 'bald'],
+  beard: [false, true],
+  tunic: ['#2f56b0', '#a8302a', '#2f7a3a', '#6a3a8a', '#c9a227', '#3a3a40'],
+  cloak: ['#2f7a3a', '#6b2a24', '#2b3a5a', '#4a3a2a', '#d9d4c8', '#1e1e24'],
+};
+const DEFAULT_HERO = { skin: '#e8c39e', hair: '#6b3d1c', style: 'short', beard: false, tunic: '#2f56b0', cloak: '#2f7a3a', weapon: 'bow', sidearm: 'sword' };
+let hero = { ...DEFAULT_HERO };
+try { Object.assign(hero, JSON.parse(localStorage.getItem('epicEscapeHero') || '{}')); } catch (e) { /* ignore */ }
+if (!WEAPONS[hero.weapon]) hero.weapon = 'bow';
+if (!SIDEARMS[hero.sidearm]) hero.sidearm = 'sword';
+const W = () => WEAPONS[hero.weapon], SIDE = () => SIDEARMS[hero.sidearm];
 const FLY_ALT = 3.0;
 
 // Biomes come from one slow noise field: low = greenwood, middle = sands, high = gloomwood.
@@ -218,6 +254,20 @@ function weapon(type, wp, glow) {
     }
     at(boxM(0.02, 0.02, 0.88, M('#efe6d2')), -0.08, 0, 0, wp).castShadow = false;
     if (glow) at(boxM(0.05, 0.05, 0.12, GLOW(glow)), 0.15, 0.05, 0, wp);
+  } else if (type === 'axe') {
+    at(boxM(1.1, 0.08, 0.08, M('#5a3d24')), 0.4, 0, 0, wp);
+    at(boxM(0.26, 0.06, 0.4, M('#c9d2da', { metalness: 0.5, roughness: 0.35 })), 0.85, 0, 0.12, wp);
+    at(boxM(0.1, 0.07, 0.14, M('#8a949c', { metalness: 0.5, roughness: 0.4 })), 0.85, 0, -0.12, wp);
+    at(boxM(0.08, 0.1, 0.1, M('#c9a227', { metalness: 0.6, roughness: 0.4 })), 0.7, 0, 0, wp);
+  } else if (type === 'spear') {
+    at(boxM(1.9, 0.06, 0.06, M('#6b4a2a')), 0.55, 0, 0, wp);
+    at(coneM(0.09, 0.36, 4, M('#dfe7ee', { metalness: 0.5, roughness: 0.35 })), 1.66, 0, 0, wp).rotation.z = -Math.PI / 2;
+    at(boxM(0.08, 0.09, 0.09, M('#c9a227', { metalness: 0.6, roughness: 0.4 })), 1.47, 0, 0, wp);
+    at(boxM(0.06, 0.12, 0.02, M('#d9473a')), 1.4, -0.06, 0, wp);
+  } else if (type === 'knife') {
+    at(boxM(0.36, 0.04, 0.09, M('#dfe7ee', { metalness: 0.5, roughness: 0.35 })), 0.3, 0, 0, wp);
+    at(boxM(0.04, 0.06, 0.2, M('#c9a227', { metalness: 0.6, roughness: 0.4 })), 0.1, 0, 0, wp);
+    at(boxM(0.14, 0.06, 0.06, M('#3b2615')), 0.02, 0, 0, wp);
   } else if (type === 'staff') {
     at(cylM(0.04, 0.04, 1.6, 5, M('#4a2f1d')), 0.05, 0.35, 0, wp);
     return at(sphM(0.14, GLOW(glow || '#c070ff')), 0.05, 1.2, 0, wp);
@@ -326,11 +376,25 @@ function humanoid(o) {
     }
     vx(head, 0.03, 0.03, 0.1, o.brow || shade(o.hair || o.head, -0.3), 0.185, 0.1, s * 0.09, false); // brow
   }
-  if (o.hair) {
+  if (o.hair && o.style !== 'bald') {
     vx(head, 0.4, 0.1, 0.4, o.hair, -0.01, 0.2, 0);
     vx(head, 0.1, 0.3, 0.4, o.hair, -0.17, 0.05, 0);
     for (const s of [-1, 1]) vx(head, 0.24, 0.14, 0.06, o.hair, -0.06, 0.12, s * 0.19, false);
     vx(head, 0.08, 0.06, 0.3, shade(o.hair, 0.12), 0.17, 0.17, 0.02, false); // fringe
+    if (o.style === 'long') {
+      vx(head, 0.12, 0.42, 0.42, o.hair, -0.19, -0.16, 0);                 // falls to the shoulders
+      for (const s of [-1, 1]) vx(head, 0.16, 0.3, 0.06, o.hair, -0.1, -0.08, s * 0.2, false);
+    } else if (o.style === 'ponytail') {
+      vx(head, 0.1, 0.1, 0.12, shade(o.hair, -0.2), -0.23, 0.08, 0, false);  // tie
+      vx(head, 0.1, 0.36, 0.12, o.hair, -0.27, -0.14, 0);
+      vx(head, 0.08, 0.1, 0.1, shade(o.hair, 0.1), -0.27, -0.36, 0, false);
+    }
+  }
+  if (o.beard) {
+    const bc = o.hair || '#4a3a2a';
+    vx(head, 0.08, 0.16, 0.34, bc, 0.17, -0.12, 0, false);
+    vx(head, 0.08, 0.08, 0.16, bc, 0.17, -0.24, 0, false);
+    vx(head, 0.03, 0.04, 0.16, shade(bc, -0.2), 0.2, -0.06, 0, false); // moustache
   }
   // arms with sleeves, cuffs and hands
   const sleeve = o.arm || o.body;
@@ -445,33 +509,57 @@ function ears(rig, x, y, z, w, h, col, tilt = 0.2) {
   }
 }
 
-function makeModel(type) {
+function makeModel(type, look) {
   let r;
   switch (type) {
     case 'hero': {
-      r = humanoid({ body: '#2f56b0', legs: '#5a4630', head: '#e8c39e', arm: '#294a96', trim: '#c9a227', boots: '#3b2615', hair: '#6b3d1c', pupil: '#2a5a9a', weapon: 'bow', glow: '#7fd0ff' });
-      // ranger hood & cloak
-      vx(r.root, 0.1, 0.82, 0.6, '#2f7a3a', -0.24, 0.9, 0);
-      vx(r.root, 0.12, 0.2, 0.64, '#276832', -0.22, 1.3, 0);
-      for (let i = 0; i < 4; i++) vx(r.root, 0.1, 0.12, 0.14, shade('#2f7a3a', -0.15), -0.25, 0.5, -0.21 + i * 0.14, false); // ragged hem
+      const lk = { ...DEFAULT_HERO, ...(look || {}) };
+      const wpn = { bow: 'bow', crossbow: 'crossbow', staff: 'staff', knives: 'knife' }[lk.weapon] || 'bow';
+      const glow = { bow: '#7fd0ff', crossbow: '#7fd0ff', staff: '#ff8a2a', knives: null }[lk.weapon];
+      r = humanoid({ body: lk.tunic, legs: '#5a4630', head: lk.skin, arm: shade(lk.tunic, -0.12), trim: '#c9a227', boots: '#3b2615', hair: lk.hair, style: lk.style, beard: lk.beard, brow: shade(lk.hair, -0.3), pupil: '#2a5a9a', weapon: wpn, glow });
+      // ranger cloak
+      vx(r.root, 0.1, 0.82, 0.6, lk.cloak, -0.24, 0.9, 0);
+      vx(r.root, 0.12, 0.2, 0.64, shade(lk.cloak, -0.1), -0.22, 1.3, 0);
+      for (let i = 0; i < 4; i++) vx(r.root, 0.1, 0.12, 0.14, shade(lk.cloak, -0.15), -0.25, 0.5, -0.21 + i * 0.14, false); // ragged hem
       vx(r.root, 0.05, 0.36, 0.08, '#6b3d1c', 0.2, 1.0, -0.12, false); // chest strap
       vx(r.root, 0.05, 0.08, 0.08, '#c9a227', 0.22, 1.18, -0.16, false); // cloak clasp
-      // quiver with fletchings
-      const quiver = at(new THREE.Group(), -0.3, 1.1, -0.15, r.root);
-      quiver.rotation.x = 0.4;
-      vx(quiver, 0.16, 0.6, 0.16, '#6b3d1c', 0, 0, 0);
-      vx(quiver, 0.18, 0.06, 0.18, '#c9a227', 0, 0.2, 0, false);
-      for (const [fx, fz, c] of [[0.03, 0.03, '#f2ead2'], [-0.03, -0.02, '#d9473a'], [0.0, -0.05, '#f2ead2']]) vx(quiver, 0.04, 0.16, 0.04, c, fx, 0.36, fz, false);
-      // Backup sword: sheathed on the back, drawn only while swinging
+      if (lk.weapon === 'bow' || lk.weapon === 'crossbow') {
+        // quiver with fletchings (or bolts)
+        const quiver = at(new THREE.Group(), -0.3, 1.1, -0.15, r.root);
+        quiver.rotation.x = 0.4;
+        vx(quiver, 0.16, 0.6, 0.16, '#6b3d1c', 0, 0, 0);
+        vx(quiver, 0.18, 0.06, 0.18, '#c9a227', 0, 0.2, 0, false);
+        const fl = lk.weapon === 'bow' ? ['#f2ead2', '#d9473a', '#f2ead2'] : ['#2b2d36', '#7fd0ff', '#2b2d36'];
+        for (const [fx, fz, c] of [[0.03, 0.03, fl[0]], [-0.03, -0.02, fl[1]], [0.0, -0.05, fl[2]]]) vx(quiver, 0.04, 0.16, 0.04, c, fx, 0.36, fz, false);
+      } else if (lk.weapon === 'knives') {
+        // bandolier of knives across the chest
+        vx(r.root, 0.44, 0.08, 0.08, '#3b2615', 0.02, 1.02, 0.1, false).rotation.x = 0.7;
+        for (let i = 0; i < 4; i++) vx(r.root, 0.04, 0.14, 0.04, '#dfe7ee', 0.24, 0.9 + i * 0.07, -0.08 + i * 0.07, false);
+      } else {
+        // satchel of embers for the fire staff
+        vx(r.root, 0.18, 0.2, 0.14, '#6b3d1c', -0.06, 0.72, 0.3, false);
+        at(boxM(0.06, 0.06, 0.06, GLOW('#ff8a2a')), -0.02, 0.84, 0.36, r.root);
+      }
+      // Sidearm: carried on the back, drawn only while swinging
+      const side = lk.sidearm || 'sword';
       r.sword = at(new THREE.Group(), r.wp.position.x, r.wp.position.y, 0, r.armR);
-      weapon('sword', r.sword, '#2a4a7a');
+      weapon(side, r.sword, side === 'sword' ? '#2a4a7a' : null);
       r.sword.visible = false;
       r.sheath = at(new THREE.Group(), -0.3, 1.05, 0.18, r.root);
       r.sheath.rotation.x = -0.5;
-      vx(r.sheath, 0.1, 0.9, 0.12, '#4a2f1d', 0, 0, 0);
-      vx(r.sheath, 0.12, 0.06, 0.14, '#c9a227', 0, -0.4, 0, false);
-      vx(r.sheath, 0.06, 0.16, 0.06, '#3b2615', 0, 0.52, 0, false); // hilt
-      vx(r.sheath, 0.08, 0.04, 0.24, '#c9a227', 0, 0.44, 0, false);  // guard
+      if (side === 'sword') {
+        vx(r.sheath, 0.1, 0.9, 0.12, '#4a2f1d', 0, 0, 0);
+        vx(r.sheath, 0.12, 0.06, 0.14, '#c9a227', 0, -0.4, 0, false);
+        vx(r.sheath, 0.06, 0.16, 0.06, '#3b2615', 0, 0.52, 0, false); // hilt
+        vx(r.sheath, 0.08, 0.04, 0.24, '#c9a227', 0, 0.44, 0, false);  // guard
+      } else if (side === 'axe') {
+        vx(r.sheath, 0.08, 1.0, 0.08, '#5a3d24', 0, 0, 0);
+        vx(r.sheath, 0.06, 0.24, 0.36, '#c9d2da', 0, 0.42, 0.1, false);
+      } else {
+        r.sheath.rotation.x = -0.3;
+        vx(r.sheath, 0.06, 1.7, 0.06, '#6b4a2a', 0, 0.15, 0);
+        vx(r.sheath, 0.08, 0.3, 0.08, '#dfe7ee', 0, 1.1, 0, false);
+      }
       break;
     }
     case 'goblin': {
@@ -1379,8 +1467,9 @@ function updateParticles(dt) {
 }
 
 // Sword slash effect
+const slashGeo = (S) => new THREE.RingGeometry(0.9, S.reach + 0.5, 20, 1, -S.arc, S.arc * 2).rotateX(-Math.PI / 2);
 const slash = new THREE.Mesh(
-  new THREE.RingGeometry(0.9, SWORD.reach + 0.5, 20, 1, -SWORD.arc, SWORD.arc * 2).rotateX(-Math.PI / 2),
+  slashGeo(SIDEARMS.sword),
   new THREE.MeshBasicMaterial({ color: 0xdff4ff, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false })
 );
 scene.add(slash);
@@ -1478,7 +1567,7 @@ function removeEntity(list, e) {
 }
 
 function newPlayer() {
-  const rig = makeModel('hero');
+  const rig = makeModel('hero', hero);
   scene.add(rig.g);
   return { x: 0, z: 0, vx: 0, vz: 0, face: -Math.PI / 2, hp: 100, maxhp: 100, mount: null, atkCd: 0, swing: 0, swingDir: 0, aimT: 0, aimDir: 0, dashCd: 0, dashT: 0, inv: 0, phase: 0, y: 0, noAtkT: 0, webT: 0, webImm: 0, stunT: 0, tornCd: 0, knockT: 0, spikeT: 0, trapMsgT: 0, holdBy: '', rig };
 }
@@ -1575,31 +1664,36 @@ function canAttack() {
 function shoot(dir) {
   if (!canAttack()) return;
   const p = player;
-  p.atkCd = BOW.cd;
+  const Wp = W();
+  p.atkCd = Wp.cd;
   p.aimT = 0.35;
   p.aimDir = dir;
-  const sx = p.x + Math.cos(dir) * 0.6, sz = p.z + Math.sin(dir) * 0.6;
-  fireProjectile('heroArrow', true, sx, sz, p.y + 1.2, dir, BOW.dmg, null, BOW.life);
+  for (const off of Wp.fan || [0]) {
+    const a = dir + off;
+    const sx = p.x + Math.cos(a) * 0.6, sz = p.z + Math.sin(a) * 0.6;
+    const pr = fireProjectile(Wp.shot, true, sx, sz, p.y + 1.2, a, Wp.dmg, null, Wp.life);
+    pr.knock = Wp.knock; pr.pierce = Wp.pierce || 0; pr.blast = Wp.blast || null; pr.hits = [];
+  }
 }
 
 function swordSwing(dir) {
   if (!canAttack()) return;
-  const p = player;
-  p.atkCd = SWORD.cd;
-  p.swing = SWORD.swing;
+  const p = player, Sd = SIDE();
+  p.atkCd = Sd.cd;
+  p.swing = Sd.swing;
   p.swingDir = dir;
-  p.aimT = SWORD.swing + 0.05;
+  p.aimT = Sd.swing + 0.05;
   p.aimDir = dir;
-  const reach = SWORD.reach + playerR();
+  const reach = Sd.reach + playerR();
   for (const e of [...enemies]) {
     const dx = e.x - p.x, dz = e.z - p.z, d = hyp(dx, dz);
-    if (d < reach + unitR(e) && Math.abs(angDiff(dir, Math.atan2(dz, dx))) < SWORD.arc) damageEnemy(e, SWORD.dmg, dir, SWORD.knock);
+    if (d < reach + unitR(e) && Math.abs(angDiff(dir, Math.atan2(dz, dx))) < Sd.arc) damageEnemy(e, Sd.dmg, dir, Sd.knock);
   }
   // Slash enemy projectiles out of the air
   for (const pr of [...projs]) {
     if (pr.friendly) continue;
     const dx = pr.x - p.x, dz = pr.z - p.z;
-    if (hyp(dx, dz) < reach + 0.5 && Math.abs(angDiff(dir, Math.atan2(dz, dx))) < SWORD.arc) {
+    if (hyp(dx, dz) < reach + 0.5 && Math.abs(angDiff(dir, Math.atan2(dz, dx))) < Sd.arc) {
       burst(pr.x, pr.y, pr.z, SHOTS[pr.type].color, 8, 4);
       removeEntity(projs, pr);
     }
@@ -1801,9 +1895,14 @@ function projMesh(type) {
     return g;
   }
   const g = new THREE.Group();
+  if (S.kind === 'knife') {
+    at(boxM(0.4, 0.04, 0.1, M('#eef3f6', { emissive: '#3a4a5a' })), 0.12, 0, 0, g);
+    at(boxM(0.16, 0.06, 0.07, M('#3b2615')), -0.16, 0, 0, g);
+    return g;
+  }
   at(boxM(0.8, 0.05, 0.05, M('#8a6a44')), 0, 0, 0, g);
   at(coneM(0.06, 0.16, 4, M('#cfd6dc', { metalness: 0.5 })), 0.46, 0, 0, g).rotation.z = -Math.PI / 2;
-  at(boxM(0.18, 0.02, 0.16, type === 'heroArrow' ? GLOW(S.color) : M(S.color)), -0.36, 0, 0, g);
+  at(boxM(0.18, 0.02, 0.16, (type === 'heroArrow' || type === 'heroBolt') ? GLOW(S.color) : M(S.color)), -0.36, 0, 0, g);
   if (S.scale) g.scale.setScalar(S.scale);
   return g;
 }
@@ -1816,6 +1915,19 @@ function fireProjectile(type, friendly, x, z, y, dir, dmg, target, life = 3) {
   if (target) { y1 = target.y + 1.2 + (target.mount ? target.mount.rig.seat - 0.4 : 0); dist0 = Math.max(1, hyp(target.x - x, target.z - z)); }
   projs.push({ type, friendly, x, z, y, y0: y, y1, dist0, trav: 0, vx: Math.cos(dir) * S.speed, vz: Math.sin(dir) * S.speed, life, dmg, g, target, by: '' });
   return projs[projs.length - 1];
+}
+
+// Fire staff fireballs burst, scorching every hunter in range (the direct hit already took full damage)
+function heroBlast(pr, direct) {
+  const B = pr.blast;
+  burst(pr.x, Math.max(0.4, pr.y), pr.z, '#ff8a2a', 26, 6, 0.22, 4);
+  burst(pr.x, Math.max(0.4, pr.y), pr.z, '#ffd36a', 12, 3.5, 0.16, 3);
+  shake = Math.max(shake, 0.15);
+  for (const e of [...enemies]) {
+    if (e === direct) continue;
+    const dx = e.x - pr.x, dz = e.z - pr.z, d = hyp(dx, dz);
+    if (d < B.r + unitR(e)) damageEnemy(e, B.dmg * (1 - 0.5 * d / (B.r + unitR(e))), Math.atan2(dz, dx), 6);
+  }
 }
 
 function updateProjs(dt) {
@@ -1833,19 +1945,23 @@ function updateProjs(dt) {
     pr.y = pr.y0 + (pr.y1 - pr.y0) * clamp(pr.trav / pr.dist0, 0, 1);
     pr.g.position.set(pr.x, pr.y, pr.z);
     if (S.kind === 'arrow') pr.g.rotation.y = -Math.atan2(pr.vz, pr.vx);
+    else if (S.kind === 'knife') pr.g.rotation.y += dt * 22;
     else if (Math.random() < dt * 30) burst(pr.x, pr.y, pr.z, S.color, 1, 0.6, 0.14, 0.5, 0.4);
-    if (pr.life <= 0) { removeEntity(projs, pr); continue; }
+    if (pr.life <= 0) { if (pr.blast) heroBlast(pr, null); removeEntity(projs, pr); continue; }
     if (twisters.some((t) => hyp(t.x - pr.x, t.z - pr.z) < HAZ.tornado.r)) { burst(pr.x, pr.y, pr.z, '#cdb37c', 6, 3, 0.12); removeEntity(projs, pr); continue; }
     // Trees, rocks and pillars block shots (unless they're flying high overhead)
     if (pr.y < 2.8) {
       let blocked = false;
       for (const o of nearObs(pr.x, pr.z)) if (hyp(o.x - pr.x, o.z - pr.z) < o.r * 0.85) { blocked = true; break; }
-      if (blocked) { burst(pr.x, pr.y, pr.z, S.kind === 'orb' ? S.color : '#8a6a44', 6, 2.5, 0.12); removeEntity(projs, pr); continue; }
+      if (blocked) { if (pr.blast) heroBlast(pr, null); else burst(pr.x, pr.y, pr.z, S.kind === 'orb' ? S.color : '#8a6a44', 6, 2.5, 0.12); removeEntity(projs, pr); continue; }
     }
     if (pr.friendly) {
       for (const e of enemies) {
         if (hyp(e.x - pr.x, e.z - pr.z) < unitR(e) + 0.25) {
-          damageEnemy(e, pr.dmg, Math.atan2(pr.vz, pr.vx), BOW.knock);
+          if (pr.hits && pr.hits.includes(e)) continue;
+          damageEnemy(e, pr.dmg, Math.atan2(pr.vz, pr.vx), pr.knock ?? 4);
+          if (pr.blast) { heroBlast(pr, e); removeEntity(projs, pr); break; }
+          if (pr.pierce > 0) { pr.pierce--; pr.hits.push(e); pr.dmg *= 0.75; burst(pr.x, pr.y, pr.z, S.color, 5, 3, 0.1); continue; }
           removeEntity(projs, pr);
           break;
         }
@@ -1938,12 +2054,20 @@ function spawnEnemies(dt) {
   if (spawnT > 0 || enemies.length >= maxE) return;
   spawnT = Math.max(0.6, 2.8 - level * 0.35);
   const types = ET_LIST.filter((k) => ET[k].lvl <= level);
-  const type = pickWeighted(types, (k) => ET[k].w * (ET[k].lvl === level && level > 1 ? 1.8 : 1));
+  // Keep orc boar riders in the hunt: if none is chasing, the next hunter is one
+  const orcs = enemies.filter((e) => e.type === 'orc' && e.mount).length;
+  const type = level >= ORC_HUNT.minLevel && orcs < ORC_HUNT.min ? 'orc'
+    : pickWeighted(types, (k) => ET[k].w * (ET[k].lvl === level && level > 1 ? 1.8 : 1));
   const T = ET[type];
   const ride = T.ride;
   const r = MT[ride].r;
+  // Slow mounts spawn in your path so they can actually cut you off
+  // ...and while you're on the run, most hunters spawn up ahead to cut you off
+  const pv = hyp(player.vx || 0, player.vz || 0);
+  const ahead = (type === 'orc' && pv > 2) || (pv > PURSUIT.speed && Math.random() < PURSUIT.ahead) ? Math.atan2(player.vz, player.vx) : null;
+  const spread = type === 'orc' ? ORC_HUNT.spread : PURSUIT.spread;
   for (let i = 0; i < 10; i++) {
-    const a = Math.random() * TAU, d = rand(46, 54);
+    const a = ahead !== null ? ahead + rand(-spread, spread) : Math.random() * TAU, d = rand(46, 54);
     const x = player.x + Math.cos(a) * d, z = player.z + Math.sin(a) * d;
     const airborne = MT[ride].fly;
     if (!airborne && (nearObs(x, z).some((o) => hyp(o.x - x, o.z - z) < o.r + r + 0.3) || inWater(x, z) || nearMaw(x, z, r + 2) || lavaAt(x, z))) continue;
@@ -2061,9 +2185,14 @@ function updateEnemies(dt) {
     e.webT -= dt; e.webImm -= dt; e.stunT -= dt; e.tornCd -= dt;
     const tx = p.x - e.x, tz = p.z - e.z;
     const d = hyp(tx, tz) || 1;
-    if (d > 100) {
+    // Left behind: hunters far in your wake give up, and a fresh one soon appears ahead
+    const pvx = p.vx || 0, pvz = p.vz || 0, psp = hyp(pvx, pvz);
+    const behind = psp > PURSUIT.speed && d > PURSUIT.behind && (tx * pvx + tz * pvz) / (d * psp) > 0.3;
+    if (d > PURSUIT.far || behind) {
       if (e.mount) removeEntity(mounts, e.mount);
+      else if (e.ownMount && mounts.includes(e.ownMount) && !e.ownMount.rider) removeEntity(mounts, e.ownMount);
       removeEntity(enemies, e);
+      spawnT = Math.min(spawnT, PURSUIT.respawn);
       continue;
     }
     let dx = tx / d, dz = tz / d, spd, faceTarget = null;
@@ -2617,8 +2746,9 @@ function syncModels() {
     r.wp.visible = !swinging;
     r.sheath.visible = !swinging;
     if (swinging) {
-      const k = 1 - p.swing / SWORD.swing;
-      r.armR.rotation.y = -1.4 + 2.8 * k;
+      const Sd = SIDE(), k = 1 - p.swing / Sd.swing;
+      if (hero.sidearm === 'spear') { r.armR.rotation.y = 0; r.sword.position.x = r.wp.position.x - 0.5 + Math.sin(k * Math.PI) * 0.9; } // thrust
+      else { r.sword.position.x = r.wp.position.x; r.armR.rotation.y = -Sd.arc - 0.15 + (Sd.arc + 0.15) * 2 * k; }
       r.armR.rotation.z = 0;
       slash.material.opacity = 0.55 * (1 - k);
     } else {
@@ -2741,7 +2871,7 @@ function updateHUD(dt) {
   const dashName = p.mount ? 'Gallop' : 'Dash';
   if (p.dashCd <= 0) { dashEl.textContent = `${dashName} ready`; dashEl.classList.add('ready'); }
   else { dashEl.textContent = `${dashName} ${p.dashCd.toFixed(1)}s`; dashEl.classList.remove('ready'); }
-  $('weaponTxt').textContent = p.mount ? (MT[p.mount.type].ram ? 'Riding: ram hunters at speed' : 'Riding: weapons stowed') : "Hunter's Bow · [F] Sword";
+  $('weaponTxt').textContent = p.mount ? (MT[p.mount.type].ram ? 'Riding: ram hunters at speed' : 'Riding: weapons stowed') : `${W().name} · [F] ${SIDE().name}`;
   skullSpans.forEach((s, i) => s.classList.toggle('on', i < level));
   $('threatName').textContent = LV_NAME[level - 1];
 
@@ -2828,6 +2958,7 @@ function startGame() {
   clearWorld();
   SEED = (Math.random() * 1e9) | 0;
   player = newPlayer();
+  slash.geometry.dispose(); slash.geometry = slashGeo(SIDE());
   gtime = 0; level = 1; spawnT = 3; gold = 0; kills = 0; shake = 0; hurtFlash = 0; lastHitBy = ''; deathMsg = ''; curBiome = 'forest'; biomeHold = 0;
   mouse.down = false;
   addMount('horse', 4.5, -2.5).face = Math.PI;
@@ -2864,6 +2995,93 @@ function gameOver() {
   $('hint').textContent = '';
 }
 
+// ======================================================================
+// Title screen: hero customization with a live, turning preview
+// ======================================================================
+const LOOK_LBL = { skin: 'Skin', hair: 'Hair', style: 'Hair style', beard: 'Beard', tunic: 'Tunic', cloak: 'Cloak' };
+const STYLE_LBL = { short: 'Short', long: 'Long', ponytail: 'Ponytail', bald: 'Bald' };
+const pv = { renderer: null, scene: null, cam: null, rig: null, t: 0 };
+function initPreview() {
+  try {
+    pv.renderer = new THREE.WebGLRenderer({ canvas: $('heroPreview'), alpha: true, antialias: true });
+  } catch (e) { $('previewWrap').classList.add('hidden'); return; }
+  pv.renderer.outputColorSpace = THREE.SRGBColorSpace;
+  pv.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  pv.renderer.toneMappingExposure = 1.05;
+  pv.scene = new THREE.Scene();
+  pv.scene.add(new THREE.HemisphereLight(0xdfefff, 0x4a3a2a, 1.6));
+  const sun = new THREE.DirectionalLight(0xfff2dd, 2.4);
+  sun.position.set(3, 5, 4);
+  pv.scene.add(sun);
+  const base = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 1.0, 0.16, 8), new THREE.MeshStandardMaterial({ color: '#4f8a3c', flatShading: true }));
+  base.position.y = -0.08;
+  pv.scene.add(base);
+  pv.cam = new THREE.PerspectiveCamera(32, 220 / 280, 0.1, 50);
+  pv.cam.position.set(0, 1.6, 5.2);
+  pv.cam.lookAt(0, 0.95, 0);
+}
+function rebuildPreview() {
+  if (!pv.scene) return;
+  if (pv.rig) {
+    pv.scene.remove(pv.rig.g);
+    pv.rig.g.traverse((c) => { if (c.geometry) c.geometry.dispose(); });
+  }
+  pv.rig = makeModel('hero', hero);
+  pv.scene.add(pv.rig.g);
+}
+function renderPreview(dt) {
+  if (!pv.rig || $('menu').classList.contains('hidden')) return;
+  pv.t += dt;
+  const r = pv.rig;
+  r.g.rotation.y = pv.t * 0.6;
+  // show off the weapon: raise it now and then, and flash the sidearm
+  const cyc = pv.t % 5;
+  r.armR.rotation.y = cyc < 1.2 ? 0.25 : -0.35 + Math.sin(pv.t * 2) * 0.05;
+  r.armR.rotation.z = cyc < 1.2 ? 0.25 : 0;
+  const swing = cyc > 3 && cyc < 3.6;
+  r.sword.visible = swing; r.wp.visible = !swing; r.sheath.visible = !swing;
+  if (swing) r.armR.rotation.y = -0.9 + (cyc - 3) * 3;
+  pv.renderer.render(pv.scene, pv.cam);
+}
+function saveHero() { try { localStorage.setItem('epicEscapeHero', JSON.stringify(hero)); } catch (e) { /* ignore */ } }
+function buildOutfitUI() {
+  const pick = (key, val) => { hero[key] = val; saveHero(); buildOutfitUI(); rebuildPreview(); };
+  const mk = (cls, html, on, fn) => {
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = `choice ${cls}${on ? ' on' : ''}`; b.innerHTML = html;
+    b.addEventListener('click', (ev) => { ev.currentTarget.blur(); fn(); });
+    return b;
+  };
+  const wEl = $('optWeapon'); wEl.innerHTML = '';
+  for (const [k, w] of Object.entries(WEAPONS)) wEl.appendChild(mk('wpn', `<b>${w.name}</b>${w.desc}`, hero.weapon === k, () => pick('weapon', k)));
+  const sEl = $('optSidearm'); sEl.innerHTML = '';
+  for (const [k, w] of Object.entries(SIDEARMS)) sEl.appendChild(mk('wpn', `<b>${w.name}</b>${w.desc}`, hero.sidearm === k, () => pick('sidearm', k)));
+  const lEl = $('optLooks'); lEl.innerHTML = '';
+  for (const key of Object.keys(LOOKS)) {
+    const lbl = document.createElement('div'); lbl.className = 'lbl'; lbl.textContent = LOOK_LBL[key];
+    const row = document.createElement('div'); row.className = 'choices';
+    for (const v of LOOKS[key]) {
+      let b;
+      if (typeof v === 'string' && v[0] === '#') {
+        b = mk('swatch', '', hero[key] === v, () => pick(key, v));
+        b.style.background = v; b.title = v; b.setAttribute('aria-label', `${LOOK_LBL[key]} ${v}`);
+      } else b = mk('', key === 'beard' ? (v ? 'Yes' : 'No') : STYLE_LBL[v], hero[key] === v, () => pick(key, v));
+      row.appendChild(b);
+    }
+    lEl.append(lbl, row);
+  }
+}
+initPreview();
+buildOutfitUI();
+rebuildPreview();
+
+$('changeBtn').addEventListener('click', () => {
+  clearWorld();
+  state = 'menu';
+  $('over').classList.add('hidden');
+  $('menu').classList.remove('hidden');
+  if (best) $('bestTxt').textContent = `Best score: ${best}`;
+});
 $('startBtn').addEventListener('click', startGame);
 $('againBtn').addEventListener('click', startGame);
 if (best) $('bestTxt').textContent = `Best score: ${best}`;
@@ -2901,12 +3119,13 @@ renderer.setAnimationLoop(() => {
   }
   updateHUD(dt);
   renderer.render(scene, camera);
+  renderPreview(dt);
 });
 
 // Debug hooks for testing in the console
 window.epic = {
   get state() { return state; }, get player() { return player; }, enemies, mounts, projs,
-  setTime: (t) => { gtime = t; }, addMount, shoot: (a) => shoot(a), twisters, biomeKind, chunks, addTwister,
+  setTime: (t) => { gtime = t; }, hero, addMount, shoot: (a) => shoot(a), twisters, biomeKind, chunks, addTwister,
   CAM, makeModel, scene, addPickup, pickups,
   get render() { return { calls: renderer.info.render.calls, tris: renderer.info.render.triangles }; },
   barricades, snares, setBlockade, bombs, lavaAt, lavaF, biomeB, setLevelT: (t) => { trapT = t; },

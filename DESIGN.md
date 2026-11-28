@@ -1,6 +1,6 @@
 # Epic Escape — Prototype Design
 
-An endless fantasy escape game. The hero flees bands of humanoid hunters. Riding creatures is how you escape (and ram hunters down), and your bow is how you fight back, but only on foot. The land itself is dangerous too.
+An endless fantasy escape game. The hero flees bands of humanoid hunters. Riding creatures is how you escape (and ram hunters down), and your weapons are how you fight back, but only on foot. The land itself is dangerous too.
 
 ## Platform & tech
 - Runs in the browser, built in 3D with Three.js. Serve the folder over http (see README).
@@ -10,8 +10,8 @@ An endless fantasy escape game. The hero flees bands of humanoid hunters. Riding
 | Input | Action |
 |---|---|
 | WASD / Arrows | Move / steer |
-| Left click (hold) / Space | Shoot the bow toward the cursor / in the facing direction |
-| Right click / F | Sword slash: backup melee that also cuts arrows and spells out of the air |
+| Left click (hold) / Space | Fire your primary weapon toward the cursor / in the facing direction |
+| Right click / F | Sidearm strike: backup melee that also cuts arrows and spells out of the air |
 | E | Mount / dismount a nearby creature |
 | Shift | Dash on foot (brief i-frames) / gallop boost when mounted |
 | P / Esc | Pause |
@@ -26,9 +26,29 @@ An endless fantasy escape game. The hero flees bands of humanoid hunters. Riding
 - Score = time survived + gold collected + kills. The best score is saved locally.
 - A run ends when the hero's health reaches zero.
 
+## Your hero
+On the title screen you build your hero before each run, with a turning 3D preview. Choices are saved in the browser and kept for the next run. After a death, **Change Hero** goes back to this screen, and **Ride Again** keeps the same hero.
+- **Looks:** skin tone, hair colour, hair style (short, long, ponytail, bald), beard, tunic colour and cloak colour.
+- **Primary weapon:** what you carry on your back changes to match (quiver, bolt case, knife bandolier or ember satchel).
+- **Sidearm:** worn on your back and drawn when you strike.
+
 ## Weapons
-- **Hunter's Bow (primary):** fast arrows aimed at the cursor; hold to keep firing. Trees, rocks and pillars block arrows.
-- **Sword (backup):** short-range slash for hunters who get too close. It can also destroy incoming projectiles.
+Primary weapons are aimed at the cursor; hold to keep firing. Trees, rocks and pillars block every shot.
+
+| Primary | Damage | Fire rate | Special |
+|---|---|---|---|
+| Hunter's Bow | 24 | Fast (0.35s) | Balanced; the default |
+| Heavy Crossbow | 52 | Slow (0.95s) | Bolts fly fast and punch through up to 2 hunters (each one deals 25% less) |
+| Fire Staff | 26 | Medium (0.75s) | Fireballs burst on impact, against cover or at the end of their flight, scorching everyone within 2.6 units for up to 18 more |
+| Throwing Knives | 14 × 3 | Fast (0.45s) | A fan of three spinning knives; short range (about 13 units) |
+
+| Sidearm | Damage | Speed | Reach / arc |
+|---|---|---|---|
+| Sword | 40 | Quick (0.5s) | Medium reach, wide arc |
+| Battle Axe | 70 | Slow (0.9s) | Short reach, widest arc, big knockback |
+| Spear | 46 | Quick (0.55s) | Long reach (3.4), narrow thrust |
+
+Every sidearm can also cut incoming arrows and spells out of the air within its arc.
 
 ## Creatures (anyone can ride any of them)
 | Creature | Speed | Health | Ram (full speed) | Special | Where it comes from |
@@ -52,6 +72,8 @@ An endless fantasy escape game. The hero flees bands of humanoid hunters. Riding
 | 5 | Wraiths | Spectral staff; drift through terrain on foot | Wyverns |
 
 - Every hunter arrives mounted and must dismount to shoot. Riders gallop toward you, dismount within range, then keep their distance, strafe, and shoot.
+- **Outrunning the hunt:** while you're on the move, hunters left more than about 55 units behind you give up and vanish (anyone over 100 units away vanishes regardless). A fresh hunter appears ahead of you shortly after, and while you're running most new hunters spawn up ahead to cut you off rather than behind. Standing still, nobody gives up.
+- From Hunted (level 2) on, at least two Orc Hunters on boars are always in the chase. A new one spawns whenever there are fewer, and because boars are slow, they spawn ahead of where you're heading so they can cut you off.
 - **Orc Hunters and Dark Knights are the exception: they never get off.** They charge on their mounts and ram you (orcs about 16 damage, knights about 14, more at speed). They knock you aside, thunder past, then wheel round for another pass about every 2.5 seconds. Orc boars smash through trees on the way. Knight horses are faster, and knights carry lances that they hold raised while riding and level at you when they charge. Kill the mount and the rider falls back to its bow or crossbow.
 - **Dark Mages stay on their griffins too.** They circle about 6 units above you and every 2–3 seconds drop a spell-bomb. A purple ring marks where it will land (it leads your movement a little), and it lands about a second later in a 2.2-unit burst for 16 damage that knocks you back. Run out of the ring to dodge it. Flyers are above the blast. Kill the griffin and the mage casts homing hexes on foot.
 - Arrows and spells are deliberately slow, so you can read and dodge them.
@@ -80,7 +102,7 @@ The world is endless and procedurally generated. A single slow noise field decid
 - Pickups: gold coins and healing potions, plus drops from defeated hunters. Both bob, spin and glow: coins are chunky gold voxel coins on a golden ground ring, and potions are glass bottles of glowing red draught with a heart label, a pink ring and a faint beam of light so you can spot them from afar. (Apples on trees are scenery.)
 
 ## HUD
-- Health bar, mount health bar, weapon line, dash cooldown.
+- Health bar, mount health bar, weapon line (your primary and sidearm, or riding status), dash cooldown.
 - Threat meter (skulls) and a banner when new hunters or riders join.
 - Small health bars float over any hunter you've hurt: red for the hunter, plus a gold bar for their mount once it has taken damage.
 - Minimap, tinted by land: hunters on foot (red), mounted hunters (orange), free creatures (gold), potions (pink), dust devils (sand), Gloom Maws (purple).
