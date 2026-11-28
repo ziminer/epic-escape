@@ -15,6 +15,7 @@ An endless fantasy escape game. The hero flees bands of humanoid hunters. Riding
 | E | Mount / dismount a nearby creature |
 | Shift | Dash on foot (brief i-frames) / gallop boost when mounted |
 | P / Esc | Pause |
+| M | Mute / unmute all sound |
 
 ## Core rule: no shooting from the saddle
 - **Nobody shoots or swings a sword while mounted, neither the hero nor enemies.** To use weapons, you have to get off.
@@ -55,7 +56,7 @@ Every sidearm can also cut incoming arrows and spells out of the air within its 
 |---|---|---|---|---|---|
 | Moonmane Horse | Fast | Low | 22 | — | Roams wild; Dark Knights ride them |
 | War Boar | Slowest | High | 34 | Smashes through trees, rocks and webs | Roams wild; Orc Hunters ride them |
-| Griffin | Fast | Lowest | none | Flies over terrain, webs and Gloom Maws | Roams wild; Dark Mages ride them |
+| Griffin | Fast | Lowest | none | Flies over terrain, webs and Gloom Maws | Rarely found wild (about 1 in 9 wild creatures); Dark Mages ride them |
 | Dire Wolf | Fast | Low | 16 | — | Only from Goblin riders (steal one!) |
 | Wyvern | Fastest | High | 42 | Flies; swoops to ram hunters on the ground too | Only from Wraith riders (steal one!) |
 
@@ -113,5 +114,11 @@ The world is endless and procedurally generated. A single slow noise field decid
 - Each model's blocks are merged into one mesh (per moving part for characters), so the extra detail doesn't cost frame rate.
 - Voxel grass blades cover the ground, coloured by land, and the ground has subtle colour variation. Filmic tone mapping softens the lighting.
 
+## Sound
+All sound is synthesized live in the browser (Web Audio), so there are no audio files.
+- **Music:** a generative fantasy loop (a i–VI–VII–i chord progression with a pad and an arpeggio) that changes with the land: a bright Dorian mode in the Greenwood, an exotic Phrygian-dominant mode with a reedy pluck in the Sands, a slow, dark Aeolian mode in the Gloomwood, and a heavy Phrygian mode in the Burning Wastes. As the threat rises it speeds up and adds layers: frame drums from level 2, a snare and bass line from 3, hi-hats from 4, and a wandering lead melody from 5. The title screen plays a calm version. The music is muffled while paused and stops when you fall.
+- **Effects:** a different sound for each weapon and sidearm, parried shots, hits and kills, being hurt, rams, coins and potions, mounting and dismounting, dash and gallop, explosions (spell-bombs and fireballs), hunters' shots, webs, snares, barricades going up, smashed trees, dust devils, Gloom Maws, lava, the threat-level horn, and the run start and death. Sounds from hunters and hazards get quieter with distance.
+- **Controls:** Music and Sound volume sliders on the title and pause screens (saved in the browser), and M to mute or unmute. A "Muted" tag shows under the minimap while everything is muted.
+
 ## Out of scope for now
-Dragon mount, weapon upgrades, phone/touch controls, sound.
+Dragon mount, weapon upgrades, phone/touch controls.

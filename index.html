@@ -86,6 +86,12 @@
     #previewWrap { justify-self: center; }
   }
 
+  .audioCtl { display: flex; gap: 18px; justify-content: center; align-items: center; margin-top: 14px; font-family: Georgia, serif; font-size: 13px; }
+  .audioCtl label { display: flex; align-items: center; gap: 8px; color: var(--gold); }
+  .audioCtl input[type=range] { width: 110px; accent-color: #e8c46a; }
+  #muteTag { position: absolute; right: 16px; top: 204px; font-size: 12px; padding: 4px 10px; background: var(--panel); border: 1px solid var(--edge); border-radius: 8px; }
+  @media (max-width: 700px) { #muteTag { top: 134px; } }
+
   #err { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; text-align: center; padding: 24px; font-family: Georgia, serif; }
 
   @media (max-width: 700px) {
@@ -111,6 +117,7 @@
   <canvas id="minimap" width="360" height="360"></canvas>
   <div id="stats"></div>
   <div id="hint"></div>
+  <div id="muteTag" class="hidden">Muted · [M]</div>
   <div id="banner"><div id="bannerT"></div><div id="bannerS"></div></div>
 </div>
 <div id="hurt"></div>
@@ -134,8 +141,10 @@
       <kbd>E</kbd><span>Mount / dismount a creature (no shooting while riding, but you can ram)</span>
       <kbd>Shift</kbd><span>Dash (on foot) · Gallop boost (riding)</span>
       <kbd>P / Esc</kbd><span>Pause</span>
+      <kbd>M</kbd><span>Mute / unmute sound</span>
     </div>
     <button id="startBtn">Begin the Escape</button>
+    <div class="audioCtl"></div>
     <div class="small" id="bestTxt"></div>
   </div>
 </div>
@@ -151,7 +160,7 @@
 </div>
 
 <div id="pause" class="screen hidden">
-  <div class="card"><h2 style="color:var(--gold)">Paused</h2><div class="small">Press P or Esc to resume</div></div>
+  <div class="card"><h2 style="color:var(--gold)">Paused</h2><div class="small">Press P or Esc to resume</div><div class="audioCtl"></div></div>
 </div>
 
 <div id="err" class="hidden">

@@ -14,11 +14,13 @@ Then open http://localhost:8000. You need an internet connection because Three.j
 ## Files
 - `index.html`: page, HUD and menus
 - `game.js`: all game code (world generation, mounts, enemies, combat, camera, HUD)
+- `audio.js`: music and sound effects, synthesized with the Web Audio API (no audio files)
 - `DESIGN.md`: the prototype spec
 
 ## Tuning
 The gameplay numbers are near the top of `game.js`:
 - `FOOT`, `MT` (creatures), `ET` (hunters): speed, health, ram damage, size, weapons, which creature they ride and from which threat level
+- `WILD`: how often a wild creature appears (which one is picked by each creature's `w` in `MT`)
 - `RAM`: speed needed to ram, knockback, stun
 - `ENEMY_RAM`, plus `rammer`/`ramDmg` in `ET`: which hunters charge instead of shooting, and how hard
 - `BIOMES`, `BIO_T1`/`BIO_T2`/`BIO_T3`: land colours and lighting, and where one land turns into the next
@@ -31,3 +33,4 @@ The gameplay numbers are near the top of `game.js`:
 - `SHOTS`: arrow and spell speeds, homing
 - `WEAPONS`, `SIDEARMS`: the starting weapon choices (damage, cooldown, range, pierce, blast, fan); `LOOKS`, `DEFAULT_HERO`: the hero's appearance options and defaults
 - `LV_T`: seconds at which each threat level starts
+- In `audio.js`: `SFX` (each sound effect's recipe) and `MUSIC_LANDS` (each land's scale, instruments and tempo)

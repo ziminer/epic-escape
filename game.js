@@ -1,5 +1,6 @@
 // Epic Escape — endless fantasy escape game (Three.js prototype)
 import * as THREE from 'three';
+import { sfx, music, audioSettings, setVolume } from './audio.js';
 window.__epicLoaded = true;
 
 // ======================================================================
@@ -55,7 +56,7 @@ const FOOT = { speed: 6.0, accel: 50, r: 0.45 };
 const MT = {
   horse:   { name: 'Moonmane Horse', plural: 'Horses',      speed: 11.6, accel: 19, hp: 90,  r: 0.85, w: 5, ram: 22 },
   boar:    { name: 'War Boar',       plural: 'War Boars',   speed: 8.2,  accel: 14, hp: 170, r: 0.95, w: 3, ram: 34, smash: true },
-  griffin: { name: 'Griffin',        plural: 'Griffins',    speed: 10.2, accel: 17, hp: 70,  r: 0.85, w: 2, ram: 0, fly: true },
+  griffin: { name: 'Griffin',        plural: 'Griffins',    speed: 10.2, accel: 17, hp: 70,  r: 0.85, w: 1, ram: 0, fly: true },
   wolf:    { name: 'Dire Wolf',      plural: 'Dire Wolves', speed: 10.8, accel: 21, hp: 60,  r: 0.7,  w: 0, ram: 16 },
   wyvern:  { name: 'Wyvern',         plural: 'Wyverns',     speed: 12.0, accel: 14, hp: 160, r: 1.1,  w: 0, ram: 42, fly: true },
 };
@@ -96,6 +97,8 @@ const ET = {
 const ET_LIST = Object.keys(ET);
 const LV_T = [0, 25, 55, 90, 135, 190];
 // Orc boar riders: from this threat level, keep at least `min` charging at you; slow boars spawn within `spread` radians of your heading
+// Wild creatures: chance a map chunk has one (which creature is picked by each MT entry's `w`)
+const WILD = { chance: 0.12 };
 const ORC_HUNT = { minLevel: 2, min: 2, spread: 1.0 };
 // Outrunning the hunt: while you move faster than `speed`, hunters more than `behind` units back (and behind you)
 // give up and vanish, and fresh ones spawn ahead (within `spread` radians of your heading, `ahead` of the time).
@@ -956,7 +959,7 @@ function genChunk(cx, cy) {
   const nCoins = Math.floor(R() * 3);
   for (let i = 0; i < nCoins; i++) { const s = spot(0.4, 0.3); if (s) addPickup('coin', s[0], s[1]); }
   if (R() < 0.1) { const s = spot(0.4, 0.3); if (s) addPickup('potion', s[0], s[1]); }
-  if (R() < 0.12) {
+  if (R() < WILD.chance) {
     const s = spot(1, 0.5);
     if (s) addMount(pickWeighted(Object.keys(MT), (k) => MT[k].w), s[0], s[1]);
   }
@@ -1587,6 +1590,9 @@ function clearWorld() {
   parts.length = 0;
 }
 
+// Distance from the hero (for sound falloff)
+const dP = (x, z) => (player ? hyp(x - player.x, z - player.z) : 0);
+
 // Radius of a unit (bigger while riding)
 function unitR(u) {
   if (u.mount) return MT[u.mount.type].r;
@@ -1630,6 +1636,7 @@ function aimAngle() {
 }
 
 function onKey(code) {
+  if (code === 'KeyM') return toggleMute();
   if (state === 'menu' && (code === 'Enter' || code === 'Space')) return startGame();
   if (state === 'over' && code === 'Enter') return startGame();
   if (code === 'KeyP' || code === 'Escape') {
@@ -1657,7 +1664,7 @@ function inputDir() {
 
 // Nobody attacks from the saddle
 function canAttack() {
-  if (player.mount) { player.noAtkT = 1.6; return false; }
+  if (player.mount) { if (player.noAtkT <= 0) sfx('noAttack'); player.noAtkT = 1.6; return false; }
   return player.atkCd <= 0;
 }
 
@@ -1666,6 +1673,7 @@ function shoot(dir) {
   const p = player;
   const Wp = W();
   p.atkCd = Wp.cd;
+  sfx({ bow: 'bow', crossbow: 'crossbow', staff: 'fire', knives: 'knives' }[hero.weapon]);
   p.aimT = 0.35;
   p.aimDir = dir;
   for (const off of Wp.fan || [0]) {
@@ -1679,6 +1687,7 @@ function shoot(dir) {
 function swordSwing(dir) {
   if (!canAttack()) return;
   const p = player, Sd = SIDE();
+  sfx(hero.sidearm === 'sword' ? 'swing' : hero.sidearm);
   p.atkCd = Sd.cd;
   p.swing = Sd.swing;
   p.swingDir = dir;
@@ -1695,6 +1704,7 @@ function swordSwing(dir) {
     const dx = pr.x - p.x, dz = pr.z - p.z;
     if (hyp(dx, dz) < reach + 0.5 && Math.abs(angDiff(dir, Math.atan2(dz, dx))) < Sd.arc) {
       burst(pr.x, pr.y, pr.z, SHOTS[pr.type].color, 8, 4);
+      sfx('parry');
       removeEntity(projs, pr);
     }
   }
@@ -1704,6 +1714,7 @@ function toggleMount() {
   const p = player;
   if (p.mount) {
     dismount(p);
+    sfx('dismount');
     p.x += Math.cos(p.face + Math.PI / 2) * 1.3;
     p.z += Math.sin(p.face + Math.PI / 2) * 1.3;
     p.vx *= 0.3; p.vz *= 0.3;
@@ -1713,6 +1724,7 @@ function toggleMount() {
   const m = nearestMount(3.2);
   if (m) {
     mountUp(p, m);
+    sfx('mount');
     burst(m.x, 1, m.z, '#f4ead2', 12, 3);
     showBanner(MT[m.type].name, mountTip(m.type), 2.2);
   }
@@ -1758,7 +1770,8 @@ function nearestMount(maxD) {
 function dash() {
   const p = player;
   if (p.dashCd > 0) return;
-  if (p.webT > 0) { p.webT = 0; burst(p.x, 0.6, p.z, '#f4f4ee', 12, 4, 0.12, 2); } // tear free
+  if (p.webT > 0) { p.webT = 0; burst(p.x, 0.6, p.z, '#f4f4ee', 12, 4, 0.12, 2); sfx('tear'); } // tear free
+  sfx(p.mount ? 'gallop' : 'dash');
   if (p.mount) {
     p.dashT = 0.8;
     p.dashCd = 3.2;
@@ -1797,6 +1810,7 @@ function hurtPlayer(dmg, by) {
   const p = player;
   if (p.inv > 0 || state !== 'play') return;
   shake = Math.min(1, shake + 0.35);
+  sfx('hurt');
   if (hitMount(p, dmg)) { p.inv = Math.max(p.inv, 0.2); return; }
   p.hp -= dmg;
   p.inv = 0.35;
@@ -1849,6 +1863,7 @@ function updateBar(e) {
 
 function damageEnemy(e, dmg, dir, knock) {
   ensureBar(e);
+  sfx('hit', { d: dP(e.x, e.z) });
   e.vx += Math.cos(dir) * knock;
   e.vz += Math.sin(dir) * knock;
   if (hitMount(e, dmg)) { e.remountCd = 3; return; }
@@ -1858,6 +1873,7 @@ function damageEnemy(e, dmg, dir, knock) {
   burst(e.x, 1 + e.y, e.z, e.type === 'wraith' ? '#bff7f4' : '#8a1a1a', 7, 4);
   if (e.hp <= 0) {
     kills++;
+    sfx('kill', { d: dP(e.x, e.z) });
     burst(e.x, 0.8 + e.y, e.z, T.ghost ? '#9fe3e0' : '#5a3a2a', 18, 6, 0.24);
     if (Math.random() < 0.45) addPickup('coin', e.x, e.z);
     else if (Math.random() < 0.08) addPickup('potion', e.x, e.z);
@@ -1867,6 +1883,7 @@ function damageEnemy(e, dmg, dir, knock) {
 
 function smash(o) {
   o.dead = true;
+  sfx('smash', { d: dP(o.x, o.z), vol: 0.7 });
   if (o.mesh && o.mesh.parent) o.mesh.parent.remove(o.mesh);
   const col = o.type === 'rock' ? (ROCK_BY[o.bio] || ROCK_BY.forest)[0] : o.type === 'basalt' ? '#363030' : o.type === 'cactus' ? '#5f8f3a'
     : o.type === 'deadtree' || o.type === 'barricade' ? '#5e4328' : o.type === 'darkpine' ? '#26323a' : '#4c8a3a';
@@ -1920,6 +1937,7 @@ function fireProjectile(type, friendly, x, z, y, dir, dmg, target, life = 3) {
 // Fire staff fireballs burst, scorching every hunter in range (the direct hit already took full damage)
 function heroBlast(pr, direct) {
   const B = pr.blast;
+  sfx('boom', { vol: 0.6 });
   burst(pr.x, Math.max(0.4, pr.y), pr.z, '#ff8a2a', 26, 6, 0.22, 4);
   burst(pr.x, Math.max(0.4, pr.y), pr.z, '#ffd36a', 12, 3.5, 0.16, 3);
   shake = Math.max(shake, 0.15);
@@ -2136,6 +2154,7 @@ function dropBomb(e) {
   ring.scale.setScalar(B.r); fill.scale.setScalar(B.r);
   ring.renderOrder = fill.renderOrder = 8;
   scene.add(g);
+  sfx('bombDrop', { d: dP(tx, tz) * 0.5 });
   bombs.push({ x: tx, z: tz, sx: e.x, sz: e.z, sy: e.y + 1.6, t: 0, T: B.fall, r: B.r, dmg: B.dmg, by: T.one, g, orb, ring, fill });
 }
 function updateBombs(dt) {
@@ -2148,6 +2167,7 @@ function updateBombs(dt) {
     b.ring.scale.setScalar(b.r * (1 + Math.sin(b.t * 18) * 0.04));
     if (Math.random() < dt * 30) burst(b.orb.position.x, b.orb.position.y, b.orb.position.z, '#c070ff', 1, 0.6, 0.14, 0.5, 0.4);
     if (k < 1) continue;
+    sfx('boom', { d: hyp(p.x - b.x, p.z - b.z) });
     burst(b.x, 0.5, b.z, '#c070ff', 26, 6, 0.22, 6, 0.8);
     burst(b.x, 0.3, b.z, '#f2e6ff', 10, 4, 0.16, 3, 0.5);
     const d = hyp(p.x - b.x, p.z - b.z);
@@ -2170,6 +2190,7 @@ function enemyShoot(e) {
   const tt = hyp(p.x - e.x, p.z - e.z) / S.speed * (S.homing ? 0.3 : 0.7);
   const tx = p.x + p.vx * tt, tz = p.z + p.vz * tt;
   const dir = Math.atan2(tz - e.z, tx - e.x) + rand(-0.06, 0.06);
+  sfx(SHOTS[T.shot].kind === 'orb' ? 'spell' : 'enemyShot', { d: dP(e.x, e.z) });
   const pr = fireProjectile(T.shot, false, e.x + Math.cos(dir) * 0.6, e.z + Math.sin(dir) * 0.6, e.y + 1.2 * (e.rig.root.scale.x || 1), dir, T.sdmg, p, 3.5);
   pr.by = T.one;
 }
@@ -2311,6 +2332,7 @@ function updateEnemies(dt) {
         e.aimT = 0;
         p.vx *= 0.75; p.vz *= 0.75;
         shake = Math.min(1, shake + 0.25);
+        sfx('ram');
         burst(e.x, 1 + e.y, e.z, '#f4ead2', 12, 5, 0.2, 3);
         damageEnemy(e, dmg, dir, RAM.knock);
         if (!enemies.includes(e)) continue;
@@ -2326,6 +2348,7 @@ function updateEnemies(dt) {
           const dir = heading + side * 1.1;
           e.chargeCd = ENEMY_RAM.cd;
           e.passT = ENEMY_RAM.pass;
+          sfx('ram');
           burst(p.x, 1, p.z, '#f4ead2', 12, 5, 0.2, 3);
           if (p.inv <= 0) {
             p.vx += Math.cos(dir) * ENEMY_RAM.knock; p.vz += Math.sin(dir) * ENEMY_RAM.knock;
@@ -2373,8 +2396,9 @@ function updatePickups(dt) {
     if (k.beam) k.beam.material.opacity = 0.14 + Math.sin(k.t * 2) * 0.05;
     if (Math.random() < dt * 3) burst(k.x + rand(-0.3, 0.3), 0.6 + Math.random() * 0.5, k.z + rand(-0.3, 0.3), PICK[k.type].glow, 1, 0.4, 0.07, 2, 0.6); // sparkle
     if (d < playerR() + 0.7 + (p.y > 1 ? 1 : 0)) {
-      if (k.type === 'coin') { gold++; burst(k.x, 0.8, k.z, '#f2c641', 8, 3, 0.14); }
+      if (k.type === 'coin') { gold++; sfx('coin'); burst(k.x, 0.8, k.z, '#f2c641', 8, 3, 0.14); }
       else {
+        sfx('potion');
         p.hp = Math.min(p.maxhp, p.hp + 35);
         if (p.mount) p.mount.hp = Math.min(p.mount.maxhp, p.mount.hp + 25);
         burst(k.x, 0.8, k.z, '#ff6a7a', 14, 3, 0.16);
@@ -2446,12 +2470,14 @@ function updateTwisters(dt) {
 function tearWeb(w) {
   w.dead = true;
   if (w.mesh && w.mesh.parent) w.mesh.parent.remove(w.mesh);
+  sfx('tear', { d: dP(w.x, w.z) });
   burst(w.x, 0.3, w.z, '#f4f4ee', 14, 3, 0.12, 2, 0.6);
 }
 
 // A Gloom Maw devours whoever touches it, hero or hunter (and their mount)
 function eaten(w, u, isP) {
   w.chew = HAZ.maw.chew;
+  sfx('eaten', { d: dP(w.x, w.z) });
   burst(w.x, 0.8, w.z, '#7a1010', 30, 6, 0.25);
   burst(w.x, 0.6, w.z, '#2a2233', 16, 4, 0.3);
   if (player && hyp(w.x - player.x, w.z - player.z) < 25) shake = Math.min(1, shake + 0.5);
@@ -2469,6 +2495,7 @@ function eaten(w, u, isP) {
 
 // Falling into lava burns up whoever it is (and their mount). Flyers and drifting wraiths are safe.
 function burned(u, isP) {
+  sfx('burned', { d: dP(u.x, u.z) });
   burst(u.x, 0.6, u.z, '#ff8a2a', 30, 6, 0.24, 7, 0.9);
   burst(u.x, 0.4, u.z, '#2a2020', 14, 3, 0.3, 4, 1.2);
   if (player && hyp(u.x - player.x, u.z - player.z) < 25) shake = Math.min(1, shake + 0.4);
@@ -2504,6 +2531,7 @@ function unitHazards(u, isP) {
       if (u.mount && MT[u.mount.type].smash) { tearWeb(w); continue; } // boars barge straight through
       u.webT = HAZ.web.hold;
       u.holdBy = 'web';
+      sfx('web', { d: dP(u.x, u.z) });
       u.webImm = HAZ.web.hold + 1;
       if (w.tearT <= 0) w.tearT = HAZ.web.hold;
       burst(u.x, 0.6, u.z, '#f4f4ee', 8, 2, 0.1, 1.5);
@@ -2519,6 +2547,7 @@ function unitHazards(u, isP) {
     // swept up: spun round the funnel high in the air for a moment, then tossed out (see sweptStep)
     u.sweptT = S.hold;
     u.sweptBy = t;
+    sfx('swept', { d: dP(u.x, u.z) });
     u.sweptA = a;
     u.stunT = S.hold + S.stun;
     u.tornCd = S.hold + 1.2;
@@ -2612,6 +2641,7 @@ function checkBiome(dt) {
   if (biomeHold > 0.6) {
     curBiome = k;
     biomeHold = 0;
+    music.setBiome(k);
     showBanner(BIOMES[k].name, BIOMES[k].tip, 3);
   }
 }
@@ -2672,7 +2702,7 @@ function updateTraps(dt) {
     trapT = rand(TRAPS.every[0], TRAPS.every[1]) * (level >= 4 ? 0.75 : 1);
     if (level >= TRAPS.minLevel && enemies.length && !flying(p)) {
       const sp = hyp(p.vx, p.vz), a = sp > 3 ? Math.atan2(p.vz, p.vx) : p.face, d = rand(TRAPS.ahead[0], TRAPS.ahead[1]);
-      if (setBlockade(p.x + Math.cos(a) * d, p.z + Math.sin(a) * d, a)) p.trapMsgT = 2.5;
+      if (setBlockade(p.x + Math.cos(a) * d, p.z + Math.sin(a) * d, a)) { p.trapMsgT = 2.5; sfx('barricade', { d: d * 0.6 }); }
     }
   }
   for (const o of [...barricades]) {
@@ -2694,6 +2724,7 @@ function updateTraps(dt) {
       s.armed = false;
       s.t = TRAPS.life - 3; // rusts away soon after it springs
       burst(s.x, 0.4, s.z, '#c9ccd0', 10, 4, 0.12, 3);
+      sfx('snare');
       p.webT = TRAPS.snareHold;
       p.webImm = TRAPS.snareHold + 0.5;
       p.holdBy = 'snare';
@@ -2707,6 +2738,8 @@ function checkLevel() {
   for (let i = 0; i < LV_T.length; i++) if (gtime >= LV_T[i]) lv = i + 1;
   if (lv !== level) {
     level = lv;
+    music.setLevel(lv);
+    sfx('horn');
     const news = [];
     for (const k of ET_LIST) {
       const T = ET[k];
@@ -2965,6 +2998,8 @@ function startGame() {
   updateChunks(0, 0);
   camTarget.set(0, 0, 0);
   state = 'play';
+  music.setLevel(1); music.setBiome('forest'); music.setMode('play'); music.setPaused(false);
+  sfx('start');
   $('menu').classList.add('hidden');
   $('over').classList.add('hidden');
   $('pause').classList.add('hidden');
@@ -2974,12 +3009,15 @@ function startGame() {
 
 function setPause(on) {
   state = on ? 'paused' : 'play';
+  music.setPaused(on);
   mouse.down = false;
   $('pause').classList.toggle('hidden', !on);
 }
 
 function gameOver() {
   state = 'over';
+  music.setMode('over');
+  sfx('death');
   mouse.down = false;
   const s = score();
   const isBest = s > best;
@@ -3043,9 +3081,41 @@ function renderPreview(dt) {
   if (swing) r.armR.rotation.y = -0.9 + (cyc - 3) * 3;
   pv.renderer.render(pv.scene, pv.cam);
 }
+// Music and sound volume sliders (title and pause screens) and the M mute toggle
+let unmuteTo = null;
+function syncAudioUI() {
+  for (const el of document.querySelectorAll('.audioCtl input')) el.value = Math.round(audioSettings[el.dataset.kind] * 100);
+  $('muteTag').classList.toggle('hidden', audioSettings.music > 0 || audioSettings.sfx > 0);
+}
+function buildAudioUI() {
+  for (const box of document.querySelectorAll('.audioCtl')) {
+    box.innerHTML = '';
+    for (const [kind, label] of [['music', 'Music'], ['sfx', 'Sound']]) {
+      const l = document.createElement('label');
+      l.textContent = label;
+      const r = document.createElement('input');
+      r.type = 'range'; r.min = 0; r.max = 100; r.dataset.kind = kind;
+      r.setAttribute('aria-label', `${label} volume`);
+      r.addEventListener('input', () => { setVolume(kind, r.value / 100); unmuteTo = null; syncAudioUI(); });
+      r.addEventListener('change', () => { r.blur(); sfx('ui'); });
+      l.appendChild(r);
+      box.appendChild(l);
+    }
+  }
+  syncAudioUI();
+}
+function toggleMute() {
+  if (unmuteTo) { setVolume('music', unmuteTo.music); setVolume('sfx', unmuteTo.sfx); unmuteTo = null; }
+  else if (audioSettings.music > 0 || audioSettings.sfx > 0) {
+    unmuteTo = { music: audioSettings.music, sfx: audioSettings.sfx };
+    setVolume('music', 0); setVolume('sfx', 0);
+  } else { setVolume('music', 0.5); setVolume('sfx', 0.8); }
+  syncAudioUI();
+}
+
 function saveHero() { try { localStorage.setItem('epicEscapeHero', JSON.stringify(hero)); } catch (e) { /* ignore */ } }
 function buildOutfitUI() {
-  const pick = (key, val) => { hero[key] = val; saveHero(); buildOutfitUI(); rebuildPreview(); };
+  const pick = (key, val) => { hero[key] = val; saveHero(); buildOutfitUI(); rebuildPreview(); sfx('ui'); };
   const mk = (cls, html, on, fn) => {
     const b = document.createElement('button');
     b.type = 'button'; b.className = `choice ${cls}${on ? ' on' : ''}`; b.innerHTML = html;
@@ -3073,11 +3143,13 @@ function buildOutfitUI() {
 }
 initPreview();
 buildOutfitUI();
+buildAudioUI();
 rebuildPreview();
 
 $('changeBtn').addEventListener('click', () => {
   clearWorld();
   state = 'menu';
+  music.setBiome('forest'); music.setMode('menu');
   $('over').classList.add('hidden');
   $('menu').classList.remove('hidden');
   if (best) $('bestTxt').textContent = `Best score: ${best}`;
