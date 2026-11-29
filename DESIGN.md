@@ -12,6 +12,7 @@ An endless fantasy escape game. The hero flees bands of humanoid hunters. Riding
 | WASD / Arrows | Move / steer |
 | Left click (hold) / Space | Fire your primary weapon toward the cursor / in the facing direction |
 | Right click / F | Sidearm strike: backup melee that also cuts arrows and spells out of the air |
+| Q | Your hero's ability |
 | E | Mount / dismount a nearby creature |
 | Shift | Dash on foot (brief i-frames) / gallop boost when mounted |
 | P / Esc | Pause |
@@ -27,20 +28,30 @@ An endless fantasy escape game. The hero flees bands of humanoid hunters. Riding
 - Score = time survived + gold collected + kills. The best score is saved locally.
 - A run ends when the hero's health reaches zero.
 
-## Your hero
-On the title screen you build your hero before each run, with a turning 3D preview. Choices are saved in the browser and kept for the next run. After a death, **Change Hero** goes back to this screen, and **Ride Again** keeps the same hero.
-- **Looks:** skin tone, hair colour, hair style (short, long, ponytail, bald), beard, tunic colour and cloak colour.
-- **Primary weapon:** what you carry on your back changes to match (quiver, bolt case, knife bandolier or ember satchel).
-- **Sidearm:** worn on your back and drawn when you strike.
+## Heroes
+On the title screen you pick one of five named heroes (Bob, Ava, Gary, Albert or Freya); a turning 3D preview shows them, with their health, speed, ability and weapons. The choice is saved in the browser. After a death, **Change Hero** goes back to this screen, and **Ride Again** keeps the same hero. Each hero has their own look and headgear, built on the voxel hero model.
+
+| Hero | Health | Foot speed | Weapons | Ability [Q] |
+|---|---|---|---|---|
+| **Bob**, Archer | 100 | 6.0 | Hunter's Bow, Sword | **Machine Gun Arrows** (20s, on foot): fires four times as fast for 5s (about 11 arrows a second; hold to keep firing) |
+| **Ava**, Shadow | 90 | 6.3 | Throwing Knives, Sword | **Invisibility** (20s, also while riding): invisible for 5s. She can move but not attack. Hunters can't see or follow her: they stop shooting, ramming, bombing and shoving, and search around where she vanished |
+| **Gary**, Runner | 85 | 7.0 | Hunter's Bow, Spear | **Double Speed** (20s, also while riding): double top speed and acceleration for 5s |
+| **Albert**, Swordsman | 130 | 5.6 | Heavy Crossbow, Sword | **Bladestorm** (20s, on foot): spins for 5s with his sword out, slashing every hunter within reach 4 times a second (16 damage each) and cutting down their shots. He can move, but not fire. No damage can touch him while spinning (lava and Gloom Maws still kill) |
+| **Freya**, Sorceress | 90 | 5.8 | Frost Staff, Spear | **Freeze** (30s): every hunter within 10 units is frozen solid in a block of ice for 10s (they can't move or attack, but can still be hurt); enemy shots and spell-bombs in range shatter |
+
+- **Frost Staff** (Freya's weapon): icy bolts, 22 damage every 0.6s, that chill hunters to half speed for 2 seconds.
+- Abilities marked "on foot" follow the no-attacking-from-the-saddle rule. Pressing Q while riding shows "Dismount with [E] to use …".
+- The HUD shows the ability under the dash line: "[Q] Arrow Storm ready", or its cooldown.
 
 ## Weapons
-Primary weapons are aimed at the cursor; hold to keep firing. Trees, rocks and pillars block every shot.
+Each hero carries a fixed primary weapon and sidearm. Primary weapons are aimed at the cursor; hold to keep firing. Trees, rocks and pillars block every shot.
 
 | Primary | Damage | Fire rate | Special |
 |---|---|---|---|
-| Hunter's Bow | 24 | Fast (0.35s) | Balanced; the default |
+| Hunter's Bow | 24 | Fast (0.35s) | Balanced |
 | Heavy Crossbow | 52 | Slow (0.95s) | Bolts fly fast and punch through up to 2 hunters (each one deals 25% less) |
 | Fire Staff | 26 | Medium (0.75s) | Fireballs burst on impact, against cover or at the end of their flight, scorching everyone within 2.6 units for up to 18 more |
+| Frost Staff | 22 | Medium (0.6s) | Icy bolts chill hunters to half speed for 2s |
 | Throwing Knives | 14 × 3 | Fast (0.45s) | A fan of three spinning knives; short range (about 13 units) |
 
 | Sidearm | Damage | Speed | Reach / arc |
@@ -55,7 +66,7 @@ Every sidearm can also cut incoming arrows and spells out of the air within its 
 | Creature | Speed | Health | Ram (full speed) | Special | Where it comes from |
 |---|---|---|---|---|---|
 | Moonmane Horse | Fast | Low | 22 | — | Roams wild; Dark Knights ride them |
-| War Boar | Slowest | High | 34 | Smashes through trees, rocks and webs | Roams wild; Orc Hunters ride them |
+| War Boar | Slowest | High | 34 | Smashes through trees, rocks and webs at speed. Each smash costs it: a tree cuts its speed to about 60% and holds it to 70% for 0.4s; a rock cuts it to about 35% and holds it to 45% for 0.8s (and hurts the boar more) | Roams wild; Orc Hunters ride them |
 | Griffin | Fast | Lowest | none | Flies over terrain, webs and Gloom Maws | Rarely found wild (about 1 in 9 wild creatures); Dark Mages ride them |
 | Dire Wolf | Fast | Low | 16 | — | Only from Goblin riders (steal one!) |
 | Wyvern | Fastest | High | 42 | Flies; swoops to ram hunters on the ground too | Only from Wraith riders (steal one!) |
@@ -75,8 +86,8 @@ Every sidearm can also cut incoming arrows and spells out of the air within its 
 - Every hunter arrives mounted and must dismount to shoot. Riders gallop toward you, dismount within range, then keep their distance, strafe, and shoot.
 - **Outrunning the hunt:** while you're on the move, hunters left more than about 55 units behind you give up and vanish (anyone over 100 units away vanishes regardless). A fresh hunter appears ahead of you shortly after, and while you're running most new hunters spawn up ahead to cut you off rather than behind. Standing still, nobody gives up.
 - From Hunted (level 2) on, at least two Orc Hunters on boars are always in the chase. A new one spawns whenever there are fewer, and because boars are slow, they spawn ahead of where you're heading so they can cut you off.
-- **Orc Hunters and Dark Knights are the exception: they never get off.** They charge on their mounts and ram you (orcs about 16 damage, knights about 14, more at speed). They knock you aside, thunder past, then wheel round for another pass about every 2.5 seconds. Orc boars smash through trees on the way. Knight horses are faster, and knights carry lances that they hold raised while riding and level at you when they charge. Kill the mount and the rider falls back to its bow or crossbow.
-- **Dark Mages stay on their griffins too.** They circle about 6 units above you and every 2–3 seconds drop a spell-bomb. A purple ring marks where it will land (it leads your movement a little), and it lands about a second later in a 2.2-unit burst for 16 damage that knocks you back. Run out of the ring to dodge it. Flyers are above the blast. Kill the griffin and the mage casts homing hexes on foot.
+- **Orc Hunters and Dark Knights are the exception: they never get off.** They charge on their mounts and ram you (orcs about 16 damage, knights about 14, more at speed). They knock you aside, thunder past, then wheel round for another pass about every 2.5 seconds. Orc boars smash through trees on the way. Knight horses are faster, and knights carry lances that they hold raised while riding and level at you when they charge. Kill the mount and the rider falls back to its bow or crossbow. While charging they keep their heads down and don't swerve round obstacles. A rammer that crashes head-on into something it can't smash through (a pillar, a tree for a knight's horse, a rock for a boar that isn't at full tilt) is **dazed** for a second: it stops dead with stars circling its head, then recovers. Lure them into rocks!
+- **Dark Mages stay on their griffins too.** They circle about 6 units above you and every 2–3 seconds drop a spell-bomb. A purple ring marks where it will land (it leads your movement a little), and it lands about a second later in a 2.2-unit burst for 16 damage that knocks you back. Run out of the ring to dodge it. Flying doesn't save you: if you're in the air (on a griffin or wyvern, or tossed by a dust devil), the bomb bursts at your height instead, above the ring. Kill the griffin and the mage casts homing hexes on foot.
 - Arrows and spells are deliberately slow, so you can read and dodge them.
 - There's a short wind-up before each shot (the arm rises and staff orbs swell). That's your window to dodge or slash the shot.
 - Hunters on foot also shove you if they touch you.
@@ -95,7 +106,7 @@ The world is endless and procedurally generated. A single slow noise field decid
 | The Greenwood | Meadows, forests, ponds, rocks, ruins | **Spiderwebs**: anyone who runs into one is stuck nearly still for 1.6s, then the web tears. Dash or gallop to break free at once. Boars barge straight through. |
 | The Scorched Sands | Sand, cacti, sandstone, bones, rare oases | **Dust devils** wander the sands. They sweep up anyone they touch (8 damage), whirl them round the funnel high in the air for about a second, then toss them out spinning. You can't act while you're held, and you land wherever you're thrown, lava included. They also swallow arrows and spells that pass through. |
 | The Gloomwood | Dark pines, dead trees, glowing mushrooms, bogs | **Gloom Maws** never move, but they turn their jaws toward anyone near and open wider as you approach. Touching one means being devoured outright, mount and all. Flyers pass over safely. |
-| The Burning Wastes | An ash shore, then black volcanic rock cut by winding rivers and lakes of glowing lava. The rivers swell and pinch, and where they pinch shut the rock forms natural causeways across. Ridges and spurs reach out into the lava, with hexagonal basalt column clusters, crusted boulders along the banks, embers and rising sparks. Deeper in, the rivers widen and lakes take over (about half the ground is lava). | **Lava**: anyone on the ground who steps into it burns up instantly, mount and all. Flyers are safe, but dismounting over lava is fatal. Hunters never wander or get jostled in, but a ram knocks them in. |
+| The Burning Wastes | An ash shore, then black volcanic rock cut by winding rivers and pools of glowing lava. Rivers are always a solid width (never shallow threads) and break off cleanly where the rock forms natural causeways across, so there's always a way through (in sampled areas over 90% of the rock is connected). Hexagonal basalt column clusters, crusted boulders along the banks, embers and rising sparks. Deeper in, the rivers widen and lakes appear (about a quarter to a third of the ground is lava). | **Lava**: all lava is deadly, and only lava looks like lava. It's drawn with a hard edge exactly where it turns deadly, and anyone on the ground whose centre crosses that edge burns up instantly, mount and all. Flyers are safe, but dismounting over lava is fatal. Hunters never wander or get jostled in, but a ram knocks them in. |
 
 - In the Burning Wastes the minimap shows the lava in orange at fine detail, so you can spot the rock crossings and plan a route. A hint warns "Lava below! Don't dismount here." while you fly over it.
 - Hazards treat the hero and hunters the same, so you can lure hunters into webs, dust devils and maws. Kills by hazards count toward your score.
@@ -113,6 +124,19 @@ The world is endless and procedurally generated. A single slow noise field decid
 - Voxel look: the hero, hunters, creatures, trees, pines, bushes, flowers and mushrooms are all built from blocks, with faces, boots, belts, armour, saddles with stirrups, manes, tusks, feathers and spines.
 - Each model's blocks are merged into one mesh (per moving part for characters), so the extra detail doesn't cost frame rate.
 - Voxel grass blades cover the ground, coloured by land, and the ground has subtle colour variation. Filmic tone mapping softens the lighting.
+
+## Graphics quality
+Three tiers keep the game smooth on slower devices:
+
+| Tier | Resolution | Shadows | Grass | Particles | Antialiasing |
+|---|---|---|---|---|---|
+| High | Up to 2× (sharp on high-DPI screens) | Soft, 2048 map | Full | 700 | On |
+| Medium | Up to 1.25× | Hard, 1024 map | About half | 450 | On |
+| Low | 0.8× | Off | None | 220 | Off (from the next load) |
+
+- **Auto (the default):** while the title screen loads, the game times its frames. Below 50 fps it drops a tier and measures again. During a run, if the average over 5 seconds falls below 38 fps it drops a tier and briefly shows "Graphics lowered to … for smoother play". The detected tier is remembered, and each visit first retries one tier higher, in case the slowdown was a one-off. Frames from a hidden tab are ignored.
+- The **Graphics** menu on the title and pause screens shows the current tier ("Auto (High)") and lets you pick High, Medium or Low yourself.
+- **Always on, for every tier:** chunk meshes are built two per frame, nearest first, instead of a whole row in one frame when you cross a chunk border. The minimap redraws 8–20 times a second instead of every frame (it samples thousands of lava points in the Burning Wastes). When the ground recentres, already-painted colours are reused (about 6× faster).
 
 ## Sound
 All sound is synthesized live in the browser (Web Audio), so there are no audio files.

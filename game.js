@@ -48,7 +48,7 @@ function pickWeighted(list, wfn) {
 // ======================================================================
 // Game data
 // ======================================================================
-const FOOT = { speed: 6.0, accel: 50, r: 0.45 };
+const FOOT = { speed: 6.0, accel: 50, r: 0.45 }; // speed is set per character
 
 // Rideable creatures. Anyone (hero or enemy) can ride any of them.
 // w = how often it roams wild; wolves and wyverns only arrive under enemy riders (steal them!).
@@ -63,6 +63,11 @@ const MT = {
 // minSpeed: fraction of the creature's top speed needed to ram. Galloping (x1.5 speed) hits harder.
 const RAM = { minSpeed: 0.45, knock: 14, cd: 0.5, stun: 0.5 };
 // Hunters that ram (see ET.rammer): charge speed boost inside chargeR, knockback on the hero, time between hits
+// Charging rammers (orc boars, knights' horses) that crash head-on into something they can't smash
+// through are dazed: they stop dead for `time` seconds with stars round their head. `minSpeed` is a
+// share of the mount's top speed; `head` is how square-on the hit must be (1 = dead on); `cd` stops
+// them being dazed again straight after recovering.
+const DAZE = { time: 1.0, minSpeed: 0.55, head: 0.5, cd: 2 };
 const ENEMY_RAM = { chargeR: 12, boost: 1.25, knock: 12, cd: 2.5, pass: 1.1 };
 const ENEMY_RIDE_SPEED = 0.92; // enemy riders are slightly slower than the hero on the same beast
 
@@ -76,6 +81,7 @@ const SHOTS = {
   heroArrow: { kind: 'arrow', speed: 19, color: '#f2c641' },
   heroBolt:  { kind: 'arrow', speed: 26, color: '#7fd0ff', scale: 1.25 },
   fireball:  { kind: 'orb',   speed: 14, color: '#ff8a2a', size: 0.3 },
+  frostbolt: { kind: 'orb',   speed: 15, color: '#9fe0ff', size: 0.26 },
   knife:     { kind: 'knife', speed: 22, color: '#dfe7ee' },
 };
 
@@ -112,6 +118,7 @@ const WEAPONS = {
   bow:      { name: "Hunter's Bow",    desc: 'Quick arrows. Hold to keep firing.',                    shot: 'heroArrow', dmg: 24, cd: 0.35, life: 1.3, knock: 4 },
   crossbow: { name: 'Heavy Crossbow',  desc: 'Slow to reload. Bolts hit hard and punch through.',     shot: 'heroBolt',  dmg: 52, cd: 0.95, life: 1.1, knock: 9, pierce: 2 },
   staff:    { name: 'Fire Staff',      desc: 'Fireballs burst on impact, scorching everyone nearby.', shot: 'fireball',  dmg: 26, cd: 0.75, life: 1.3, knock: 6, blast: { r: 2.6, dmg: 18 } },
+  frost:    { name: 'Frost Staff',     desc: 'Icy bolts that chill hunters, slowing them to half speed for 2 seconds.', shot: 'frostbolt', dmg: 22, cd: 0.6, life: 1.3, knock: 3, chill: 2 },
   knives:   { name: 'Throwing Knives', desc: 'A fan of three knives. Short range, deadly up close.', shot: 'knife',     dmg: 14, cd: 0.45, life: 0.6, knock: 3, fan: [-0.2, 0, 0.2] },
 };
 // Sidearms: melee swing that also cuts arrows and spells out of the air
@@ -120,20 +127,42 @@ const SIDEARMS = {
   axe:   { name: 'Battle Axe', desc: 'Slow, wide and crushing.',    dmg: 70, reach: 2.0, arc: 1.6,  cd: 0.9,  swing: 0.32, knock: 16 },
   spear: { name: 'Spear',      desc: 'Long reach, narrow thrust.',  dmg: 46, reach: 3.4, arc: 0.55, cd: 0.55, swing: 0.2,  knock: 12 },
 };
-// Hero appearance options (title screen)
-const LOOKS = {
-  skin:  ['#f1d2b4', '#e8c39e', '#c99a6e', '#9a6a44', '#6b4428'],
-  hair:  ['#6b3d1c', '#2a1d14', '#d8b25a', '#a8401e', '#d9d4c8', '#3b4a8a'],
-  style: ['short', 'long', 'ponytail', 'bald'],
-  beard: [false, true],
-  tunic: ['#2f56b0', '#a8302a', '#2f7a3a', '#6a3a8a', '#c9a227', '#3a3a40'],
-  cloak: ['#2f7a3a', '#6b2a24', '#2b3a5a', '#4a3a2a', '#d9d4c8', '#1e1e24'],
+// Playable characters. Each has a fixed look (built on the hero model's appearance options), a
+// loadout from WEAPONS/SIDEARMS, health, foot speed and one ability on [Q].
+const DEFAULT_HERO = { skin: '#e8c39e', hair: '#6b3d1c', style: 'short', beard: false, tunic: '#2f56b0', cloak: '#2f7a3a', extra: null, weapon: 'bow', sidearm: 'sword' };
+// dur: how long the ability lasts; foot: on foot only (abilities that attack follow the
+// no-attacking-from-the-saddle rule)
+const ABILITIES = {
+  rapid:  { name: 'Machine Gun Arrows', desc: 'For 5 seconds, fires arrows four times as fast. Hold to keep firing.', cd: 20, dur: 5, foot: true, rate: 4 },
+  invis:  { name: 'Invisibility', desc: 'Turns invisible for 5 seconds. You can move (even riding) but not attack. Hunters can\'t see or follow you, and search where you vanished.', cd: 20, dur: 5 },
+  haste:  { name: 'Double Speed', desc: 'Runs (or rides) at double speed for 5 seconds.', cd: 20, dur: 5, speed: 2 },
+  storm:  { name: 'Bladestorm', desc: 'Spins for 5 seconds, slashing every hunter around and cutting down their shots. Invincible while spinning, and you can still move.', cd: 20, dur: 5, foot: true, tick: 0.25, dmg: 16, reach: 1.2, knock: 7 },
+  freeze: { name: 'Freeze', desc: 'Freezes every hunter within 10 units solid for 10 seconds, and shatters their shots and spell-bombs.', cd: 30, dur: 0, r: 10, time: 10 },
 };
-const DEFAULT_HERO = { skin: '#e8c39e', hair: '#6b3d1c', style: 'short', beard: false, tunic: '#2f56b0', cloak: '#2f7a3a', weapon: 'bow', sidearm: 'sword' };
-let hero = { ...DEFAULT_HERO };
-try { Object.assign(hero, JSON.parse(localStorage.getItem('epicEscapeHero') || '{}')); } catch (e) { /* ignore */ }
-if (!WEAPONS[hero.weapon]) hero.weapon = 'bow';
-if (!SIDEARMS[hero.sidearm]) hero.sidearm = 'sword';
+const CHARACTERS = {
+  bob:    { name: 'Bob',    title: 'Archer',     hp: 100, speed: 6.0, weapon: 'bow',    sidearm: 'sword', ability: 'rapid',
+            blurb: 'Never met a problem that enough arrows couldn\'t solve.',
+            look: { skin: '#e8c39e', hair: '#6b3d1c', style: 'short', beard: true, tunic: '#2f7a3a', cloak: '#4a3a2a', extra: 'feather' } },
+  ava:    { name: 'Ava',    title: 'Shadow',     hp: 90,  speed: 6.3, weapon: 'knives', sidearm: 'sword', ability: 'invis',
+            blurb: 'Here one moment, gone the next.',
+            look: { skin: '#f1d2b4', hair: '#2a1d14', style: 'ponytail', tunic: '#3a3a40', cloak: '#1e1e24', extra: 'mask' } },
+  gary:   { name: 'Gary',   title: 'Runner',     hp: 85,  speed: 7.0, weapon: 'bow',    sidearm: 'spear', ability: 'haste',
+            blurb: 'The fastest legs in the land, and he knows it.',
+            look: { skin: '#9a6a44', hair: '#2a1d14', style: 'short', tunic: '#c9a227', cloak: '#a8302a', extra: 'headband' } },
+  albert: { name: 'Albert', title: 'Swordsman',  hp: 130, speed: 5.6, weapon: 'crossbow', sidearm: 'sword', ability: 'storm',
+            blurb: 'A blade for every hunter, and a few to spare.',
+            look: { skin: '#e8c39e', hair: '#d8b25a', style: 'short', beard: true, tunic: '#2f56b0', cloak: '#6b2a24', extra: 'knighthelm' } },
+  freya:  { name: 'Freya',  title: 'Sorceress',  hp: 90,  speed: 5.8, weapon: 'frost',  sidearm: 'spear', ability: 'freeze',
+            blurb: 'Winter follows wherever she walks.',
+            look: { skin: '#f1d2b4', hair: '#e8e4f0', style: 'long', tunic: '#4a7ab8', cloak: '#d9e6f2', extra: 'circlet' } },
+};
+const heroOf = (id) => { const C = CHARACTERS[id]; return { ...DEFAULT_HERO, ...C.look, weapon: C.weapon, sidearm: C.sidearm }; };
+let charId = 'bob';
+try { const c = localStorage.getItem('epicEscapeChar'); if (CHARACTERS[c]) charId = c; } catch (e) { /* ignore */ }
+const hero = heroOf(charId);
+const CHAR = () => CHARACTERS[charId], ABIL = () => ABILITIES[CHAR().ability];
+// Is the hero's timed ability `kind` running right now?
+const abilOn = (kind) => !!player && player.abilT > 0 && CHAR().ability === kind;
 const W = () => WEAPONS[hero.weapon], SIDE = () => SIDEARMS[hero.sidearm];
 const FLY_ALT = 3.0;
 
@@ -151,12 +180,15 @@ const BIO_T1 = 0.46, BIO_T2 = 0.565, BIO_T3 = 0.67, BIO_W = 0.012; // thresholds
 // BIO_START_R: radius around the start that is pushed toward the greenwood.
 const BIO_SCALE = 750, BIO_START_R = 260;
 // Volcanic: past BIO_T3 is an ash shore; past LAVA_B, winding lava rivers and lakes cut the rock.
-// Rivers follow a noise contour; their width swells and pinches with a second noise, and where it
-// pinches to nothing the rock forms a natural causeway across. Deeper in, rivers widen and lakes appear.
-// scale/width: river layout and half-width (noise units); ramp: how fast they widen past the shore;
-// pinch*: where rivers narrow to rock spans; lake*: size and threshold of lava lakes.
+// lavaF is a signed field: lava exactly where it's > 0. What you see is what kills you: the lava sheet
+// is drawn with a hard edge on that same line, and anyone whose centre is over it burns.
+// Rivers follow a noise contour and are never thinner than minW (no shallow-looking threads). Where a
+// second noise drops below `gap` the river simply stops, leaving a clean rock causeway across; rivers
+// also start a little way in from the shore (`start`). Deeper in, rivers widen and lakes appear.
+// scale/width/minW: river layout and half-width (noise units); ramp: how fast the land deepens past
+// the shore; gap*: where rock causeways cut the rivers; lake*: size and threshold of lava lakes.
 const LAVA_B = BIO_T3 + 0.006;
-const LAVA = { scale: 30, width: 0.1, ramp: 0.03, pinchScale: 13, pinchLo: 0.3, pinchHi: 0.5, lakeScale: 42, lake: 0.78, deadly: 0.004 };
+const LAVA = { scale: 30, width: 0.08, minW: 0.035, ramp: 0.03, start: 0.12, gapScale: 13, gap: 0.55, lakeScale: 42, lake: 0.86, lakeStart: 0.35 };
 
 // Hazards hit the hero and hunters alike.
 // Traps the hunters set in your path (from threat level minLevel): a spiked barricade across the way,
@@ -173,12 +205,33 @@ const HAZ = {
 // ======================================================================
 // Renderer, scene, lights
 // ======================================================================
+// Graphics quality. ratio: max render resolution (x CSS pixels); shadows: shadow map size (0 = off);
+// grass: share of grass blades; parts: max particles; mapHz: minimap redraws per second.
+const QUALITY = {
+  high:   { label: 'High',   ratio: 2,    shadows: 2048, soft: true,  grass: 1,    parts: 700, mapHz: 20 },
+  medium: { label: 'Medium', ratio: 1.25, shadows: 1024, soft: false, grass: 0.45, parts: 450, mapHz: 12 },
+  low:    { label: 'Low',    ratio: 0.8,  shadows: 0,    soft: false, grass: 0,    parts: 220, mapHz: 8 },
+};
+const Q_ORDER = ['high', 'medium', 'low'];
+// 'auto' mode: while the title screen loads, frames are timed (after `warm` seconds, over `sample`
+// seconds); below `fps` it drops a tier and measures again. In play, if the average over `playWin`
+// seconds falls below `playFps`, it drops a tier. The detected tier is remembered; each new visit
+// first retries one tier higher, in case the slowdown was a one-off.
+const AUTO_Q = { fps: 50, warm: 1.2, sample: 2.0, playFps: 38, playWin: 5 };
+const gfx = { mode: 'auto', detected: 'high' };
+try { Object.assign(gfx, JSON.parse(localStorage.getItem('epicEscapeGfx') || '{}')); } catch (e) { /* ignore */ }
+if (gfx.mode !== 'auto' && !QUALITY[gfx.mode]) gfx.mode = 'auto';
+if (!QUALITY[gfx.detected]) gfx.detected = 'high';
+let qName = gfx.mode === 'auto' ? Q_ORDER[Math.max(0, Q_ORDER.indexOf(gfx.detected) - 1)] : gfx.mode;
+let Q = QUALITY[qName];
+
 const canvas = document.getElementById('view');
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+// Antialiasing can only be chosen when the renderer is created, so it follows the remembered tier
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: (gfx.mode === 'auto' ? gfx.detected : gfx.mode) !== 'low', powerPreference: 'high-performance' });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, Q.ratio));
 renderer.setSize(innerWidth, innerHeight);
 renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.shadowMap.type = Q.soft ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.05;
@@ -198,8 +251,8 @@ addEventListener('resize', () => {
 const hemi = new THREE.HemisphereLight(0xe2f2ff, 0x3d5a2a, 1.35);
 scene.add(hemi);
 const sun = new THREE.DirectionalLight(0xfff0d0, 2.3);
-sun.castShadow = true;
-sun.shadow.mapSize.set(2048, 2048);
+sun.castShadow = Q.shadows > 0;
+sun.shadow.mapSize.set(Q.shadows || 1024, Q.shadows || 1024);
 Object.assign(sun.shadow.camera, { left: -58, right: 58, top: 58, bottom: -58, near: 1, far: 160 });
 sun.shadow.bias = -0.0006;
 sun.shadow.normalBias = 0.03;
@@ -208,7 +261,7 @@ const SUN_OFF = new THREE.Vector3(18, 40, 14);
 const SUN_Z = SUN_OFF.clone().normalize();
 const SUN_X = new THREE.Vector3(0, 1, 0).cross(SUN_Z).normalize();
 const SUN_Y = SUN_Z.clone().cross(SUN_X);
-const SHADOW_TEXEL = 116 / 2048;
+let SHADOW_TEXEL = 116 / (Q.shadows || 1024);
 
 // ======================================================================
 // Geometry & material caches + mesh helpers
@@ -512,13 +565,43 @@ function ears(rig, x, y, z, w, h, col, tilt = 0.2) {
   }
 }
 
+// Signature headgear for each character
+function heroExtra(r, lk) {
+  const h = r.head;
+  if (lk.extra === 'feather') {
+    const f = at(new THREE.Group(), -0.1, 0.26, 0.17, h); f.rotation.x = 0.5; f.rotation.z = 0.5;
+    vx(f, 0.05, 0.34, 0.04, '#d9473a', 0, 0.12, 0, false);
+    vx(f, 0.06, 0.12, 0.05, '#f2ead2', 0, 0.3, 0, false);
+  } else if (lk.extra === 'knighthelm') {
+    const steel = M('#b8c2ca', { metalness: 0.6, roughness: 0.35 });
+    vx(h, 0.42, 0.18, 0.42, steel, -0.01, 0.19, 0);
+    vx(h, 0.05, 0.22, 0.05, steel, 0.2, 0.04, 0, false);                // nose guard
+    for (const s of [-1, 1]) vx(h, 0.2, 0.22, 0.04, steel, 0.02, 0.02, s * 0.2, false); // cheek guards
+    vx(h, 0.1, 0.1, 0.1, '#c9a227', -0.02, 0.32, 0, false);             // crest mount
+    vx(h, 0.36, 0.12, 0.08, '#c0302a', -0.12, 0.4, 0, false);           // red plume
+    vx(h, 0.16, 0.1, 0.07, '#e0473a', -0.32, 0.34, 0, false);
+  } else if (lk.extra === 'mask') {
+    vx(h, 0.06, 0.15, 0.39, '#2a2a30', 0.17, -0.09, 0, false);          // face cloth
+    vx(h, 0.44, 0.08, 0.44, '#2b3a5a', -0.01, 0.17, 0, false);         // headband
+    vx(h, 0.1, 0.06, 0.2, '#2b3a5a', -0.24, 0.12, 0.05, false);        // tails
+  } else if (lk.extra === 'headband') {
+    vx(h, 0.44, 0.08, 0.44, '#e0473a', -0.01, 0.13, 0, false);
+    vx(h, 0.08, 0.06, 0.06, '#e0473a', -0.26, 0.1, 0.06, false);       // tails streaming back
+    vx(h, 0.14, 0.05, 0.05, '#e0473a', -0.36, 0.06, 0.1, false);
+  } else if (lk.extra === 'circlet') {
+    vx(h, 0.43, 0.05, 0.43, '#dfe7ee', -0.01, 0.15, 0, false);
+    at(boxM(0.07, 0.1, 0.07, GLOW('#9fe0ff')), 0.21, 0.17, 0, h);      // ice gem
+    for (const s of [-1, 1]) at(boxM(0.04, 0.06, 0.04, GLOW('#cdeeff')), 0.16, 0.18, s * 0.13, h);
+  }
+}
+
 function makeModel(type, look) {
   let r;
   switch (type) {
     case 'hero': {
       const lk = { ...DEFAULT_HERO, ...(look || {}) };
-      const wpn = { bow: 'bow', crossbow: 'crossbow', staff: 'staff', knives: 'knife' }[lk.weapon] || 'bow';
-      const glow = { bow: '#7fd0ff', crossbow: '#7fd0ff', staff: '#ff8a2a', knives: null }[lk.weapon];
+      const wpn = { bow: 'bow', crossbow: 'crossbow', staff: 'staff', frost: 'staff', knives: 'knife' }[lk.weapon] || 'bow';
+      const glow = { bow: '#7fd0ff', crossbow: '#7fd0ff', staff: '#ff8a2a', frost: '#9fe0ff', knives: null }[lk.weapon];
       r = humanoid({ body: lk.tunic, legs: '#5a4630', head: lk.skin, arm: shade(lk.tunic, -0.12), trim: '#c9a227', boots: '#3b2615', hair: lk.hair, style: lk.style, beard: lk.beard, brow: shade(lk.hair, -0.3), pupil: '#2a5a9a', weapon: wpn, glow });
       // ranger cloak
       vx(r.root, 0.1, 0.82, 0.6, lk.cloak, -0.24, 0.9, 0);
@@ -539,10 +622,11 @@ function makeModel(type, look) {
         vx(r.root, 0.44, 0.08, 0.08, '#3b2615', 0.02, 1.02, 0.1, false).rotation.x = 0.7;
         for (let i = 0; i < 4; i++) vx(r.root, 0.04, 0.14, 0.04, '#dfe7ee', 0.24, 0.9 + i * 0.07, -0.08 + i * 0.07, false);
       } else {
-        // satchel of embers for the fire staff
+        // satchel of embers (fire staff) or frost crystals (frost staff)
         vx(r.root, 0.18, 0.2, 0.14, '#6b3d1c', -0.06, 0.72, 0.3, false);
-        at(boxM(0.06, 0.06, 0.06, GLOW('#ff8a2a')), -0.02, 0.84, 0.36, r.root);
+        at(boxM(0.06, 0.06, 0.06, GLOW(lk.weapon === 'frost' ? '#9fe0ff' : '#ff8a2a')), -0.02, 0.84, 0.36, r.root);
       }
+      heroExtra(r, lk);
       // Sidearm: carried on the back, drawn only while swinging
       const side = lk.sidearm || 'sword';
       r.sword = at(new THREE.Group(), r.wp.position.x, r.wp.position.y, 0, r.armR);
@@ -831,13 +915,17 @@ function lavaF(x, z) {
   if (b < LAVA_B) return -1;
   const depth = clamp((b - LAVA_B) / LAVA.ramp, 0, 1), S = LAVA.scale;
   const n = 0.65 * vnoise(x / S + 211.3, z / S - 87.1) + 0.35 * vnoise(x / (S * 0.45) - 19.7, z / (S * 0.45) + 143.2);
-  const pinch = sstep(LAVA.pinchLo, LAVA.pinchHi, vnoise(x / LAVA.pinchScale + 57.5, z / LAVA.pinchScale + 9.9));
-  const river = LAVA.width * (0.25 + 0.75 * depth) * sstep(0, 0.35, depth) * pinch - Math.abs(n - 0.5);
-  const lake = (vnoise(x / LAVA.lakeScale - 301.1, z / LAVA.lakeScale + 77.7) - (LAVA.lake - 0.1 * depth)) * 0.6 * sstep(0.2, 0.8, depth);
+  // min() of signed fields = their overlap, so rivers end in clean, full-width edges rather than tapering
+  const band = LAVA.minW + (LAVA.width - LAVA.minW) * depth - Math.abs(n - 0.5);
+  const gap = (vnoise(x / LAVA.gapScale + 57.5, z / LAVA.gapScale + 9.9) - LAVA.gap) * 0.35;
+  // the depth cut-offs wobble, so rivers and lakes don't end along long straight lines
+  const dw = depth + (vnoise(x / 11 - 33.3, z / 11 + 71.9) - 0.5) * 0.5;
+  const river = Math.min(band, gap, (dw - LAVA.start) * 0.4);
+  const lake = Math.min((vnoise(x / LAVA.lakeScale - 301.1, z / LAVA.lakeScale + 77.7) - (LAVA.lake - 0.1 * depth)) * 0.6, (dw - LAVA.lakeStart) * 0.4);
   return Math.max(river, lake);
 }
-// Is this spot molten lava? (judged at a unit's centre, a hair inside the glowing edge)
-function lavaAt(x, z) { return lavaF(x, z) > LAVA.deadly; }
+// Is this spot molten lava? Exactly where it's drawn (judged at a unit's centre)
+function lavaAt(x, z) { return lavaF(x, z) > 0; }
 
 function getChunk(cx, cy) {
   const k = cx + ',' + cy;
@@ -1039,7 +1127,12 @@ function obsMesh(o) {
       col.rotation.y = R();
       col.receiveShadow = true;
     }
-    at(cylM(o.r * 0.9, o.r * 1.1, 0.1, 7, CRACK), 0, 0.02, 0, g).castShadow = false;
+    // dark crust at the foot with a few small embers (nothing that could pass for a lava pool)
+    at(cylM(o.r * 0.9, o.r * 1.1, 0.1, 7, M('#221d1c')), 0, 0.02, 0, g).castShadow = false;
+    for (let i = 0; i < 3; i++) {
+      const a = R() * TAU, d = o.r * (0.6 + R() * 0.35);
+      at(boxM(0.12, 0.06, 0.12, CRACK), Math.cos(a) * d, 0.08, Math.sin(a) * d, g).castShadow = false;
+    }
     g.rotation.y = o.rot;
   } else if (o.type === 'barricade') {
     // cheval de frise: a log bristling with sharpened stakes, log runs across the blocked path
@@ -1188,17 +1281,19 @@ const LAVA_TEX = (() => {
   t.repeat.set(2, 2);
   return t;
 })();
-const LAVA_MAT = new THREE.MeshStandardMaterial({ map: LAVA_TEX, emissive: '#ff5a14', emissiveMap: LAVA_TEX, emissiveIntensity: 1.25, vertexColors: true, transparent: true, depthWrite: false, roughness: 0.6 });
+// alphaTest gives the lava a hard edge exactly on the lavaF = 0 line (see lavaSheet)
+const LAVA_MAT = new THREE.MeshStandardMaterial({ map: LAVA_TEX, emissive: '#ff5a14', emissiveMap: LAVA_TEX, emissiveIntensity: 1.25, vertexColors: true, transparent: true, alphaTest: 0.5, depthWrite: false, roughness: 0.6 });
 const BASALT = ['#2b2626', '#363030', '#413836'], CRACK = GLOW('#ff6a1a');
 
-// One lava sheet per volcanic chunk; vertex alpha fades it out at the ash shore
+// One lava sheet per volcanic chunk. Vertex alpha is 0.5 exactly where lavaF = 0 and changes linearly
+// either side, so with alphaTest 0.5 the drawn edge follows the deadly edge (to within the 0.5-unit grid).
 function lavaSheet(c, g) {
-  const N = 24, geo2 = new THREE.PlaneGeometry(CH, CH, N, N).rotateX(-Math.PI / 2);
+  const N = 48, geo2 = new THREE.PlaneGeometry(CH, CH, N, N).rotateX(-Math.PI / 2);
   const pos = geo2.attributes.position, col = new Float32Array(pos.count * 4);
   const ox = c.cx * CH + CH / 2, oz = c.cy * CH + CH / 2;
   let any = false;
   for (let i = 0; i < pos.count; i++) {
-    const a = sstep(-0.012, 0.003, lavaF(pos.getX(i) + ox, pos.getZ(i) + oz));
+    const a = clamp(0.5 + lavaF(pos.getX(i) + ox, pos.getZ(i) + oz) / 0.01, 0, 1);
     col.set([1, 1, 1, a], i * 4);
     if (a > 0) any = true;
   }
@@ -1216,7 +1311,8 @@ const GRASS_N = { forest: 1, desert: 0.08, dark: 0.7, volcanic: 0.1 };
 const _gm = new THREE.Matrix4(), _gq = new THREE.Quaternion(), _gs = new THREE.Vector3(), _gp = new THREE.Vector3(), _gc = new THREE.Color(), _ge = new THREE.Euler();
 function grassField(c, g) {
   const R = mulberry((c.cx * 92821) ^ (c.cy * 68917) ^ SEED ^ 0x5bd1);
-  const x0 = c.cx * CH, z0 = c.cy * CH, MAX = 260;
+  const x0 = c.cx * CH, z0 = c.cy * CH, MAX = Math.round(260 * Q.grass);
+  if (!MAX) return;
   const mesh = new THREE.InstancedMesh(GRASS_GEO, GRASS_MAT, MAX);
   let n = 0;
   for (let i = 0; i < MAX * 2 && n < MAX; i++) {
@@ -1308,26 +1404,38 @@ function buildChunk(c) {
   scene.add(g);
 }
 
+// Chunk meshes are built a couple per frame, nearest first, instead of a whole row at once when you
+// cross a chunk border (that caused a stutter). Collision data doesn't wait: it's generated with the chunk.
 let lastChunkKey = '';
-function updateChunks(x, z) {
+const buildQ = [];
+const CHUNK_BUILDS = 2; // per frame
+function unbuildChunk(c) {
+  if (c.group) scene.remove(c.group);
+  c.group = null;
+  for (const o of c.obs) o.mesh = null;
+  for (const w of c.webs) w.mesh = null;
+  for (const w of c.maws) { w.mesh = null; w.jaw = null; }
+  built.delete(c);
+}
+function updateChunks(x, z, all = false) {
   const pcx = Math.floor(x / CH), pcy = Math.floor(z / CH);
   const key = pcx + ',' + pcy;
-  if (key === lastChunkKey) return;
-  lastChunkKey = key;
-  for (let dx = -VIEW_R; dx <= VIEW_R; dx++)
-    for (let dy = -VIEW_R; dy <= VIEW_R; dy++) {
-      const c = getChunk(pcx + dx, pcy + dy);
-      if (!c.group) { buildChunk(c); built.add(c); }
-    }
-  for (const c of built) {
-    if (Math.max(Math.abs(c.cx - pcx), Math.abs(c.cy - pcy)) > VIEW_R + 1) {
-      scene.remove(c.group);
-      c.group = null;
-      for (const o of c.obs) o.mesh = null;
-      for (const w of c.webs) w.mesh = null;
-      for (const w of c.maws) { w.mesh = null; w.jaw = null; }
-      built.delete(c);
-    }
+  if (key !== lastChunkKey) {
+    lastChunkKey = key;
+    for (let dx = -VIEW_R; dx <= VIEW_R; dx++)
+      for (let dy = -VIEW_R; dy <= VIEW_R; dy++) {
+        const c = getChunk(pcx + dx, pcy + dy);
+        if (!c.group && !c.queued) { c.queued = true; buildQ.push(c); }
+      }
+    buildQ.sort((a, b) => Math.max(Math.abs(a.cx - pcx), Math.abs(a.cy - pcy)) - Math.max(Math.abs(b.cx - pcx), Math.abs(b.cy - pcy)));
+    for (const c of [...built]) if (Math.max(Math.abs(c.cx - pcx), Math.abs(c.cy - pcy)) > VIEW_R + 1) unbuildChunk(c);
+  }
+  let n = all ? Infinity : CHUNK_BUILDS;
+  while (n > 0 && buildQ.length) {
+    const c = buildQ.shift();
+    c.queued = false;
+    if (c.group || Math.max(Math.abs(c.cx - pcx), Math.abs(c.cy - pcy)) > VIEW_R) continue;
+    buildChunk(c); built.add(c); n--;
   }
 }
 
@@ -1391,12 +1499,27 @@ ground.receiveShadow = true;
 scene.add(ground);
 const BIO_GROUND = BIO_KEYS.map((k) => new THREE.Color(BIOMES[k].ground));
 let groundKey = '';
+// When the ground recentres, most vertices land on spots already painted, so their colours are
+// copied over and only the newly uncovered strips are computed.
+let groundPrev = null;
 function paintGround() {
   const key = ground.position.x + ',' + ground.position.z + ',' + SEED;
   if (key === groundKey) return;
   groundKey = key;
-  const pos = groundGeo.attributes.position, col = groundGeo.attributes.color;
+  const pos = groundGeo.attributes.position, col = groundGeo.attributes.color, N1 = GROUND_N + 1, step = GROUND_S / GROUND_N;
+  const old = groundPrev && groundPrev.seed === SEED ? groundPrev : null;
+  const sx = old ? Math.round((ground.position.x - old.x) / step) : 0, sz = old ? Math.round((ground.position.z - old.z) / step) : 0;
+  const prevCol = old ? col.array.slice() : null;
+  groundPrev = { x: ground.position.x, z: ground.position.z, seed: SEED };
   for (let i = 0; i < pos.count; i++) {
+    if (prevCol) {
+      const ix = (i % N1) + sx, iy = Math.floor(i / N1) + sz;
+      if (ix >= 0 && ix < N1 && iy >= 0 && iy < N1) {
+        const j = (iy * N1 + ix) * 3;
+        col.setXYZ(i, prevCol[j], prevCol[j + 1], prevCol[j + 2]);
+        continue;
+      }
+    }
     const w = biomeMix(biomeB(pos.getX(i) + ground.position.x, pos.getZ(i) + ground.position.z));
     let r = 0, g = 0, b = 0;
     for (let k = 0; k < w.length; k++) { r += BIO_GROUND[k].r * w[k]; g += BIO_GROUND[k].g * w[k]; b += BIO_GROUND[k].b * w[k]; }
@@ -1442,7 +1565,7 @@ for (let i = 0; i < PMAX; i++) pMesh.setColorAt(i, _col.set(0xffffff));
 
 function burst(x, y, z, color, n, speed = 5, size = 0.18, up = 4, life = 0.7) {
   for (let i = 0; i < n; i++) {
-    if (parts.length >= PMAX) parts.shift();
+    if (parts.length >= Q.parts) parts.shift();
     const a = Math.random() * TAU, s = Math.random() * speed;
     parts.push({ x, y, z, vx: Math.cos(a) * s, vy: Math.random() * up, vz: Math.sin(a) * s, life: life * rand(0.6, 1.2), max: life, size: size * rand(0.6, 1.3), color });
   }
@@ -1470,6 +1593,7 @@ function updateParticles(dt) {
 }
 
 // Sword slash effect
+const stormGeo = { ring: null, saved: null }; // full-circle slash ring for Bladestorm
 const slashGeo = (S) => new THREE.RingGeometry(0.9, S.reach + 0.5, 20, 1, -S.arc, S.arc * 2).rotateX(-Math.PI / 2);
 const slash = new THREE.Mesh(
   slashGeo(SIDEARMS.sword),
@@ -1571,14 +1695,17 @@ function removeEntity(list, e) {
 
 function newPlayer() {
   const rig = makeModel('hero', hero);
+  rig.g.traverse((o) => { if (o.material) o.material = Array.isArray(o.material) ? o.material.map((m) => m.clone()) : o.material.clone(); });
   scene.add(rig.g);
-  return { x: 0, z: 0, vx: 0, vz: 0, face: -Math.PI / 2, hp: 100, maxhp: 100, mount: null, atkCd: 0, swing: 0, swingDir: 0, aimT: 0, aimDir: 0, dashCd: 0, dashT: 0, inv: 0, phase: 0, y: 0, noAtkT: 0, webT: 0, webImm: 0, stunT: 0, tornCd: 0, knockT: 0, spikeT: 0, trapMsgT: 0, holdBy: '', rig };
+  const C = CHAR();
+  return { x: 0, z: 0, vx: 0, vz: 0, face: -Math.PI / 2, hp: C.hp, maxhp: C.hp, abilCd: 0, abilT: 0, lastX: 0, lastZ: 0, noAbilT: 0, invisMsgT: 0, stormTick: 0, alpha: 1, mount: null, atkCd: 0, swing: 0, swingDir: 0, aimT: 0, aimDir: 0, dashCd: 0, dashT: 0, inv: 0, phase: 0, y: 0, noAtkT: 0, webT: 0, webImm: 0, stunT: 0, tornCd: 0, knockT: 0, spikeT: 0, trapMsgT: 0, holdBy: '', rig };
 }
 
 function clearWorld() {
   for (const c of built) scene.remove(c.group);
   built.clear();
   chunks.clear();
+  buildQ.length = 0;
   lastChunkKey = '';
   barricades.length = 0; trapT = 8;
   for (const list of [mounts, enemies, projs, pickups, twisters, snares, bombs]) {
@@ -1648,6 +1775,7 @@ function onKey(code) {
   if (code === 'Space') shoot(player.face);
   if (code === 'KeyF') swordSwing(mouse.x || mouse.y ? aimAngle() : player.face);
   if (code === 'KeyE') toggleMount();
+  if (code === 'KeyQ') useAbility();
   if (code === 'ShiftLeft' || code === 'ShiftRight') dash();
 }
 
@@ -1664,6 +1792,7 @@ function inputDir() {
 
 // Nobody attacks from the saddle
 function canAttack() {
+  if (abilOn('invis') || abilOn('storm')) { if (abilOn('invis')) player.invisMsgT = 1.2; return false; }
   if (player.mount) { if (player.noAtkT <= 0) sfx('noAttack'); player.noAtkT = 1.6; return false; }
   return player.atkCd <= 0;
 }
@@ -1672,15 +1801,15 @@ function shoot(dir) {
   if (!canAttack()) return;
   const p = player;
   const Wp = W();
-  p.atkCd = Wp.cd;
-  sfx({ bow: 'bow', crossbow: 'crossbow', staff: 'fire', knives: 'knives' }[hero.weapon]);
+  p.atkCd = Wp.cd / (abilOn('rapid') ? ABILITIES.rapid.rate : 1);
+  sfx({ bow: 'bow', crossbow: 'crossbow', staff: 'fire', frost: 'frost', knives: 'knives' }[hero.weapon]);
   p.aimT = 0.35;
   p.aimDir = dir;
   for (const off of Wp.fan || [0]) {
     const a = dir + off;
     const sx = p.x + Math.cos(a) * 0.6, sz = p.z + Math.sin(a) * 0.6;
     const pr = fireProjectile(Wp.shot, true, sx, sz, p.y + 1.2, a, Wp.dmg, null, Wp.life);
-    pr.knock = Wp.knock; pr.pierce = Wp.pierce || 0; pr.blast = Wp.blast || null; pr.hits = [];
+    pr.knock = Wp.knock; pr.pierce = Wp.pierce || 0; pr.blast = Wp.blast || null; pr.chill = Wp.chill || 0; pr.hits = [];
   }
 }
 
@@ -1708,6 +1837,76 @@ function swordSwing(dir) {
       removeEntity(projs, pr);
     }
   }
+}
+
+// ---------- character abilities [Q] ----------
+const ICE_MAT = new THREE.MeshStandardMaterial({ color: '#cdeeff', emissive: '#2a6a90', emissiveIntensity: 0.5, transparent: true, opacity: 0.5, roughness: 0.15, metalness: 0.1, depthWrite: false });
+function freezeEnemy(e, time) {
+  e.frozenT = time; e.aimT = 0; e.charging = false; e.vx = 0; e.vz = 0;
+  if (e.ice && e.ice.parent) e.ice.parent.remove(e.ice);
+  // a block of ice round the hunter (and their mount)
+  const host = e.mount ? e.mount.rig.g : e.rig.g;
+  const w = (e.mount ? MT[e.mount.type].r : ET[e.type].r) * 2.4 + 0.3;
+  const h = e.mount ? e.mount.rig.seat + 2.1 * (e.rig.root.scale.x || 1) : 2.1 * (e.rig.root.scale.x || 1);
+  e.ice = new THREE.Mesh(new THREE.BoxGeometry(w * 1.25, h, w), ICE_MAT);
+  e.ice.position.y = h / 2;
+  e.ice.renderOrder = 7;
+  host.add(e.ice);
+  burst(e.x, 1 + e.y, e.z, '#dff6ff', 14, 3, 0.16, 2);
+}
+function thaw(e) {
+  e.frozenT = 0;
+  if (e.ice) { if (e.ice.parent) e.ice.parent.remove(e.ice); e.ice.geometry.dispose(); e.ice = null; }
+  burst(e.x, 1 + e.y, e.z, '#cdeeff', 16, 4, 0.16, 3);
+}
+
+function useAbility() {
+  const p = player, A = ABIL();
+  if (!p || p.abilCd > 0 || p.sweptT > 0) return;
+  if (A.foot && p.mount) { if (p.noAbilT <= 0) sfx('noAttack'); p.noAbilT = 1.6; return; }
+  const kind = CHAR().ability;
+  p.abilT = A.dur;
+  if (kind === 'rapid') {
+    p.atkCd = 0;
+    burst(p.x, 1.2, p.z, '#f2c641', 16, 4, 0.12, 2);
+    sfx('rapid');
+  } else if (kind === 'invis') {
+    p.lastX = p.x; p.lastZ = p.z;
+    for (const e of enemies) { e.seekX = rand(-7, 7); e.seekZ = rand(-7, 7); e.aimT = 0; }
+    burst(p.x, 1, p.z, '#8a8a90', 26, 4, 0.35, 2, 1.0);
+    sfx('veil');
+  } else if (kind === 'haste') {
+    burst(p.x, 0.4, p.z, '#f2e6c0', 18, 5, 0.2, 2);
+    sfx('haste');
+  } else if (kind === 'storm') {
+    p.stormTick = 0;
+    p.swing = 0;
+    sfx('warcry');
+  } else if (kind === 'freeze') {
+    shake = Math.min(1, shake + 0.3);
+    for (let i = 0; i < 36; i++) { const a = (i / 36) * TAU; burst(p.x + Math.cos(a) * 1.2, 0.5 + p.y, p.z + Math.sin(a) * 1.2, i % 2 ? '#dff6ff' : '#9fe0ff', 1, 12, 0.2, 0.8, 0.7); }
+    for (const e of enemies) if (hyp(e.x - p.x, e.z - p.z) < A.r + unitR(e)) freezeEnemy(e, A.time);
+    for (const pr of [...projs]) if (!pr.friendly && hyp(pr.x - p.x, pr.z - p.z) < A.r) { burst(pr.x, pr.y, pr.z, '#dff6ff', 6, 2); removeEntity(projs, pr); }
+    for (const b of [...bombs]) if (hyp(b.x - p.x, b.z - p.z) < A.r) { burst(b.orb.position.x, b.orb.position.y, b.orb.position.z, '#dff6ff', 10, 3); removeEntity(bombs, b); b.ring.material.dispose(); b.fill.material.dispose(); }
+    sfx('freeze');
+  }
+  p.abilCd = A.cd;
+}
+
+// Bladestorm: while spinning, slash everyone in reach a few times a second and cut down shots
+function bladestorm(dt) {
+  const p = player, A = ABILITIES.storm, reach = SIDE().reach + A.reach + playerR();
+  p.inv = Math.max(p.inv, 0.1); // invincible
+  p.stormTick -= dt;
+  if (p.stormTick > 0) return;
+  p.stormTick = A.tick;
+  sfx('swing');
+  for (const e of [...enemies]) {
+    const dx = e.x - p.x, dz = e.z - p.z;
+    if (hyp(dx, dz) < reach + unitR(e) && !(flying(e) && e.y > 2)) damageEnemy(e, A.dmg, Math.atan2(dz, dx), A.knock);
+  }
+  for (const pr of [...projs]) if (!pr.friendly && hyp(pr.x - p.x, pr.z - p.z) < reach + 0.5) { burst(pr.x, pr.y, pr.z, SHOTS[pr.type].color, 6, 3); removeEntity(projs, pr); }
+  for (let i = 0; i < 6; i++) { const a = Math.random() * TAU; burst(p.x + Math.cos(a) * reach * 0.8, 1, p.z + Math.sin(a) * reach * 0.8, '#dff4ff', 1, 3, 0.12, 1, 0.3); }
 }
 
 function toggleMount() {
@@ -1873,6 +2072,7 @@ function damageEnemy(e, dmg, dir, knock) {
   burst(e.x, 1 + e.y, e.z, e.type === 'wraith' ? '#bff7f4' : '#8a1a1a', 7, 4);
   if (e.hp <= 0) {
     kills++;
+    if (e.ice) thaw(e);
     sfx('kill', { d: dP(e.x, e.z) });
     burst(e.x, 0.8 + e.y, e.z, T.ghost ? '#9fe3e0' : '#5a3a2a', 18, 6, 0.24);
     if (Math.random() < 0.45) addPickup('coin', e.x, e.z);
@@ -1892,11 +2092,27 @@ function smash(o) {
   if (player && hyp(o.x - player.x, o.z - player.z) < 25) shake = Math.min(1, shake + 0.3);
 }
 
-// Boars bulldoze trees and rocks when charging
+// Boars bulldoze trees and rocks when charging, but it costs them: speed is cut on impact (keep =
+// share of speed kept) and held down for a moment (bog: seconds, at `slow` x top speed). Rocks are
+// much harder going than trees. Pillars can't be smashed at all.
+const SMASH = {
+  minSpeed: 7,
+  tree: { keep: 0.6,  bog: 0.4, slow: 0.7, dmg: 2 },
+  rock: { keep: 0.35, bog: 0.8, slow: 0.45, dmg: 4 },
+};
+const SMASH_ROCKS = new Set(['rock', 'basalt']);
 function smasher(u, sp) {
   if (!u.mount || !MT[u.mount.type].smash) return null;
   return (o) => {
-    if (sp > 7 && o.type !== 'pillar') { smash(o); u.vx *= 0.82; u.vz *= 0.82; u.mount.hp -= 2; return true; }
+    if (sp > SMASH.minSpeed && o.type !== 'pillar') {
+      const K = SMASH_ROCKS.has(o.type) ? SMASH.rock : SMASH.tree;
+      smash(o);
+      u.vx *= K.keep; u.vz *= K.keep;
+      u.bogT = K.bog; u.bogSlow = K.slow;
+      u.mount.hp -= K.dmg;
+      sp *= K.keep; // a second obstacle this frame needs the reduced speed to break too
+      return true;
+    }
     return false;
   };
 }
@@ -1978,6 +2194,7 @@ function updateProjs(dt) {
         if (hyp(e.x - pr.x, e.z - pr.z) < unitR(e) + 0.25) {
           if (pr.hits && pr.hits.includes(e)) continue;
           damageEnemy(e, pr.dmg, Math.atan2(pr.vz, pr.vx), pr.knock ?? 4);
+          if (pr.chill) { e.chillT = pr.chill; burst(e.x, 1 + e.y, e.z, '#cfefff', 8, 2.5, 0.14, 1.5); }
           if (pr.blast) { heroBlast(pr, e); removeEntity(projs, pr); break; }
           if (pr.pierce > 0) { pr.pierce--; pr.hits.push(e); pr.dmg *= 0.75; burst(pr.x, pr.y, pr.z, S.color, 5, 3, 0.1); continue; }
           removeEntity(projs, pr);
@@ -2000,6 +2217,9 @@ function updatePlayer(dt) {
   const [ix, iz, has] = inputDir();
   p.dashCd -= dt; p.dashT -= dt; p.atkCd -= dt; p.swing -= dt; p.inv -= dt; p.aimT -= dt; p.noAtkT -= dt;
   p.webT -= dt; p.webImm -= dt; p.stunT -= dt; p.tornCd -= dt; p.knockT -= dt; p.spikeT -= dt; p.trapMsgT -= dt;
+  p.abilCd -= dt; p.abilT -= dt; p.noAbilT -= dt; p.invisMsgT -= dt;
+  if (abilOn('storm')) bladestorm(dt);
+  if (abilOn('haste') && hyp(p.vx, p.vz) > 3 && Math.random() < dt * 30) burst(p.x - p.vx * 0.05, 0.2, p.z - p.vz * 0.05, '#e8dcb8', 1, 1, 0.2, 1, 0.4);
   if (sweptStep(p, dt)) return;
   if (mouse.down && !m) shoot(aimAngle());
   if (keys.Space && !m && p.atkCd <= 0) shoot(p.face);
@@ -2008,6 +2228,9 @@ function updatePlayer(dt) {
   let maxs = S.speed * (wet ? 0.45 : 1);
   let acc = S.accel * (has ? 1 : 0.55);
   if (m && p.dashT > 0) { maxs *= 1.5; acc *= 2; }
+  if (abilOn('haste')) { maxs *= ABILITIES.haste.speed; acc *= ABILITIES.haste.speed; }
+  p.bogT = (p.bogT || 0) - dt;
+  if (p.bogT > 0) maxs *= p.bogSlow;          // ploughing through what the boar just smashed
   if (!m && p.dashT > 0) acc = 0; // committed dash
   if (p.webT > 0) maxs *= HAZ.web.slow;      // stuck in a web
   if (p.stunT > 0) acc *= 0.12;              // flung by a dust devil
@@ -2155,24 +2378,27 @@ function dropBomb(e) {
   ring.renderOrder = fill.renderOrder = 8;
   scene.add(g);
   sfx('bombDrop', { d: dP(tx, tz) * 0.5 });
-  bombs.push({ x: tx, z: tz, sx: e.x, sz: e.z, sy: e.y + 1.6, t: 0, T: B.fall, r: B.r, dmg: B.dmg, by: T.one, g, orb, ring, fill });
+  // aimed at the hero's height: a flying (or dust-devil-tossed) hero gets an airburst
+  const ty = p.y > 1.5 ? p.y + 1 : 0.3;
+  bombs.push({ x: tx, z: tz, ty, sx: e.x, sz: e.z, sy: e.y + 1.6, t: 0, T: B.fall, r: B.r, dmg: B.dmg, by: T.one, g, orb, ring, fill });
 }
 function updateBombs(dt) {
   const p = player;
   for (const b of [...bombs]) {
     b.t += dt;
     const k = Math.min(1, b.t / b.T);
-    b.orb.position.set(b.sx + (b.x - b.sx) * k, 0.3 + (b.sy - 0.3) * (1 - k * k), b.sz + (b.z - b.sz) * k);
+    b.orb.position.set(b.sx + (b.x - b.sx) * k, b.ty + (b.sy - b.ty) * (1 - k * k), b.sz + (b.z - b.sz) * k);
     b.fill.material.opacity = 0.1 + 0.35 * k;
     b.ring.scale.setScalar(b.r * (1 + Math.sin(b.t * 18) * 0.04));
     if (Math.random() < dt * 30) burst(b.orb.position.x, b.orb.position.y, b.orb.position.z, '#c070ff', 1, 0.6, 0.14, 0.5, 0.4);
     if (k < 1) continue;
     sfx('boom', { d: hyp(p.x - b.x, p.z - b.z) });
-    burst(b.x, 0.5, b.z, '#c070ff', 26, 6, 0.22, 6, 0.8);
-    burst(b.x, 0.3, b.z, '#f2e6ff', 10, 4, 0.16, 3, 0.5);
+    burst(b.x, b.ty + 0.2, b.z, '#c070ff', 26, 6, 0.22, 6, 0.8);
+    burst(b.x, b.ty, b.z, '#f2e6ff', 10, 4, 0.16, 3, 0.5);
     const d = hyp(p.x - b.x, p.z - b.z);
     if (d < 25) shake = Math.min(1, shake + 0.2);
-    if (p.y < 1.5 && d < b.r + playerR() * 0.5) {
+    // hits the hero on the ground or in the air, as long as the burst is at about their height
+    if (Math.abs(p.y + 1 - b.ty) < 2.5 && d < b.r + playerR() * 0.5) {
       if (p.inv <= 0) {
         const a = Math.atan2(p.z - b.z, p.x - b.x);
         p.vx += Math.cos(a) * 8; p.vz += Math.sin(a) * 8; p.knockT = 0.25;
@@ -2204,12 +2430,18 @@ function updateEnemies(dt) {
     e.safeX = e.x; e.safeZ = e.z; // last spot this frame started from (see lava check below)
     if (sweptStep(e, dt)) { e.aimT = 0; continue; }
     e.webT -= dt; e.webImm -= dt; e.stunT -= dt; e.tornCd -= dt;
-    const tx = p.x - e.x, tz = p.z - e.z;
+    if (e.frozenT > 0) { e.frozenT -= dt; if (e.frozenT <= 0) thaw(e); }
+    const frozen = e.frozenT > 0;
+    // Smoke Veil: hunters lose sight of the hero and search around where they vanished
+    // Invisible hero: hunters can't see or follow, and search around where they vanished
+    const veil = abilOn('invis');
+    const tx = (veil ? p.lastX + (e.seekX || 0) : p.x) - e.x, tz = (veil ? p.lastZ + (e.seekZ || 0) : p.z) - e.z;
     const d = hyp(tx, tz) || 1;
     // Left behind: hunters far in your wake give up, and a fresh one soon appears ahead
     const pvx = p.vx || 0, pvz = p.vz || 0, psp = hyp(pvx, pvz);
-    const behind = psp > PURSUIT.speed && d > PURSUIT.behind && (tx * pvx + tz * pvz) / (d * psp) > 0.3;
-    if (d > PURSUIT.far || behind) {
+    const rx = p.x - e.x, rz = p.z - e.z, rd = hyp(rx, rz) || 1;
+    const behind = psp > PURSUIT.speed && rd > PURSUIT.behind && (rx * pvx + rz * pvz) / (rd * psp) > 0.3;
+    if (rd > PURSUIT.far || behind) {
       if (e.mount) removeEntity(mounts, e.mount);
       else if (e.ownMount && mounts.includes(e.ownMount) && !e.ownMount.rider) removeEntity(mounts, e.ownMount);
       removeEntity(enemies, e);
@@ -2234,7 +2466,7 @@ function updateEnemies(dt) {
           const lead = Math.min(d / spd, 1) * 0.6;
           const ax = p.x + p.vx * lead - e.x, az = p.z + p.vz * lead - e.z, al = hyp(ax, az) || 1;
           dx = ax / al; dz = az / al;
-          e.charging = d < ENEMY_RAM.chargeR && e.chargeCd <= 0;
+          e.charging = d < ENEMY_RAM.chargeR && e.chargeCd <= 0 && !veil;
           if (e.charging) {
             spd *= ENEMY_RAM.boost;
             if (Math.random() < dt * 20) burst(e.x - e.vx * 0.08, 0.2, e.z - e.vz * 0.08, '#c9b98a', 1, 1.5, 0.24, 1.5, 0.5);
@@ -2250,7 +2482,7 @@ function updateEnemies(dt) {
           spd *= 0.7;
           if (Math.random() < dt * 0.15) e.strafe *= -1;
         }
-        if (d < B.orbit + 6) {
+        if (d < B.orbit + 6 && !veil) {
           if (e.aimT > 0) {
             e.aimT -= dt;
             if (e.aimT <= 0) { dropBomb(e); e.castCd = rand(B.cd[0], B.cd[1]); }
@@ -2259,7 +2491,7 @@ function updateEnemies(dt) {
             if (e.castCd <= 0) e.aimT = T.aim;
           }
         } else e.aimT = 0;
-      } else if (d < T.range * 0.75 && e.remountCd <= 0 && !lavaAt(e.x, e.z)) {
+      } else if (d < T.range * 0.75 && e.remountCd <= 0 && !frozen && !lavaAt(e.x, e.z)) {
         dismount(e);
         e.remountCd = 4;
         e.castCd = Math.max(e.castCd, 0.5);
@@ -2284,7 +2516,7 @@ function updateEnemies(dt) {
         if (Math.random() < dt * 0.3) e.strafe *= -1;
       }
       // Ranged attack: wind up, then fire
-      if (d < T.range) {
+      if (d < T.range && !veil) {
         faceTarget = Math.atan2(tz, tx);
         if (e.aimT > 0) {
           e.aimT -= dt;
@@ -2299,19 +2531,52 @@ function updateEnemies(dt) {
 
     const airborne = flying(e);
     const ghost = !e.mount && T.ghost;
-    if (!airborne && !ghost) { [dx, dz] = steer(e, dx, dz, unitR(e)); [dx, dz] = avoidLava(e, dx, dz); }
+    // (a charging rammer has its head down and doesn't swerve round obstacles, so it can crash into them)
+    if (!airborne && !ghost) { if (!e.charging) [dx, dz] = steer(e, dx, dz, unitR(e)); [dx, dz] = avoidLava(e, dx, dz); }
     const wet = !airborne && !ghost && inWater(e.x, e.z);
     if (wet) spd *= 0.5;
     if (e.webT > 0) spd *= HAZ.web.slow;
     if (e.stunT > 0) e.aimT = 0; // reeling: no shooting
-    const k = Math.min(1, dt * (e.stunT > 0 ? 0.4 : m ? 3 : 5));
+    e.dazeT = (e.dazeT || 0) - dt; e.dazeCd = (e.dazeCd || 0) - dt; e.chillT = (e.chillT || 0) - dt;
+    const dazed = e.dazeT > 0 || frozen;
+    if (dazed) { spd = 0; e.charging = false; e.aimT = 0; }
+    if (e.chillT > 0) spd *= 0.5;
+    e.bogT = (e.bogT || 0) - dt;
+    if (e.bogT > 0) spd *= e.bogSlow;
+    const k = frozen ? 1 : Math.min(1, dt * (dazed ? 10 : e.stunT > 0 ? 0.4 : m ? 3 : 5));
     e.vx += (dx * spd - e.vx) * k;
     e.vz += (dz * spd - e.vz) * k;
     e.x += e.vx * dt; e.z += e.vz * dt;
     const sp = hyp(e.vx, e.vz);
-    if (!airborne && !ghost) collideObs(e, unitR(e), smasher(e, sp));
+    if (!airborne && !ghost) {
+      const smashIt = smasher(e, sp);
+      let crashed = null;
+      collideObs(e, unitR(e), (o) => { if (smashIt && smashIt(o)) return true; crashed = crashed || o; return false; });
+      // A charging rammer that hits something it can't break is dazed
+      if (crashed && m && T.rammer && !dazed && e.dazeCd <= 0 && sp > MT[m.type].speed * DAZE.minSpeed) {
+        const ox = crashed.x - e.x, oz = crashed.z - e.z, ol = hyp(ox, oz) || 1;
+        // (e.vx was already stopped against the obstacle, so judge the hit by the heading we came in on)
+        if ((ox * Math.cos(e.face) + oz * Math.sin(e.face)) / ol > DAZE.head) {
+          e.dazeT = DAZE.time; e.dazeCd = DAZE.time + DAZE.cd;
+          e.vx = -ox / ol * 2.5; e.vz = -oz / ol * 2.5; // bounce back a little
+          e.chargeCd = Math.max(e.chargeCd, DAZE.time + 0.5);
+          shake = Math.min(1, shake + (hyp(e.x - p.x, e.z - p.z) < 20 ? 0.15 : 0));
+          burst(e.x + ox / ol * unitR(e), 1, e.z + oz / ol * unitR(e), '#d9cfa8', 12, 4, 0.18, 2);
+          sfx('bonk', { d: dP(e.x, e.z) });
+        }
+      }
+    }
+    // Dazed: wobble, with stars circling overhead
+    if (e.dazeT > 0 && !frozen) {
+      e.face += Math.sin(e.dazeT * 22) * dt * 2;
+      if (Math.random() < dt * 26) {
+        const a = clockT * 7 + Math.random() * 0.4, hy = (e.mount ? e.mount.rig.seat : 0) + 2.1 * (e.rig.root.scale.x || 1);
+        burst(e.x + Math.cos(a) * 0.45, hy, e.z + Math.sin(a) * 0.45, Math.random() < 0.5 ? '#ffe066' : '#fff6c0', 1, 0.2, 0.17, 0.3, 0.4);
+      }
+    }
     const wantFace = faceTarget ?? (sp > 0.5 ? Math.atan2(e.vz, e.vx) : e.face);
-    if (e.stunT > 0) e.face += dt * 14;
+    if (frozen) { /* frozen solid */ }
+    else if (e.stunT > 0) e.face += dt * 14;
     else e.face += angDiff(e.face, wantFace) * Math.min(1, dt * 10);
     e.phase += sp * dt * (e.mount ? 1.1 : 2.0);
     const ty = airborne ? FLY_ALT : (e.mount ? 0 : T.hover || 0);
@@ -2336,10 +2601,10 @@ function updateEnemies(dt) {
         burst(e.x, 1 + e.y, e.z, '#f4ead2', 12, 5, 0.2, 3);
         damageEnemy(e, dmg, dir, RAM.knock);
         if (!enemies.includes(e)) continue;
-      } else if (!e.mount && e.atkCd <= 0) { e.atkCd = 1.1; e.aimT = 0; hurtPlayer(T.dmg, T.one); }
+      } else if (!e.mount && e.atkCd <= 0 && !veil && !frozen) { e.atkCd = 1.1; e.aimT = 0; hurtPlayer(T.dmg, T.one); }
       // Ramming hunters (orcs on boars) bowl the hero over
       const em = e.mount;
-      if (em && T.rammer && e.chargeCd <= 0 && !(flying(p) && !flying(e))) {
+      if (em && T.rammer && e.chargeCd <= 0 && !veil && !(flying(p) && !flying(e))) {
         const ES = MT[em.type], esp = hyp(e.vx, e.vz);
         if (esp > ES.speed * RAM.minSpeed) {
           // knock the hero aside (off the boar's path) so it thunders past
@@ -2752,7 +3017,7 @@ function checkLevel() {
 // ======================================================================
 // Rendering sync
 // ======================================================================
-let clockT = 0;
+let clockT = 0, clockDt = 1 / 60;
 
 // Seat a humanoid rig on a creature, or stand it on the ground
 function placeUnit(rig, u, face, t, extraY = 0) {
@@ -2792,7 +3057,27 @@ function syncModels() {
     }
     slash.position.set(p.x, p.y + 1.0 + (m ? m.rig.seat - 0.3 : 0), p.z);
     slash.rotation.y = -p.swingDir;
-    r.g.visible = !(p.inv > 0 && !m && Math.floor(t * 20) % 2 === 0 && p.hp < p.maxhp);
+    r.g.visible = abilOn('storm') || !(p.inv > 0 && !m && Math.floor(t * 20) % 2 === 0 && p.hp < p.maxhp);
+    if (abilOn('storm')) {
+      // spinning with the blade held out
+      r.g.rotation.y = -t * 16;
+      r.sword.visible = true; r.wp.visible = false; r.sheath.visible = false;
+      r.armR.rotation.y = 1.2; r.armR.rotation.z = 0.1;
+      if (slash.geometry !== stormGeo.ring) {
+        stormGeo.saved = slash.geometry;
+        stormGeo.ring = stormGeo.ring || slashGeo({ reach: SIDE().reach + ABILITIES.storm.reach, arc: Math.PI });
+        slash.geometry = stormGeo.ring;
+      }
+      slash.material.opacity = 0.28 + Math.sin(t * 30) * 0.08;
+      slash.rotation.y = 0;
+    } else if (stormGeo.ring && slash.geometry === stormGeo.ring) { slash.geometry = stormGeo.saved; slash.material.opacity = 0; }
+    // Smoke Veil: fade the hero (and their mount) out
+    const wantA = abilOn('invis') ? 0.15 : 1;
+    if (Math.abs(p.alpha - wantA) > 0.01) {
+      p.alpha += (wantA - p.alpha) * Math.min(1, clockDt * 8);
+      if (Math.abs(p.alpha - wantA) <= 0.01) p.alpha = wantA;
+      r.g.traverse((o) => { if (o.material) for (const mt of [].concat(o.material)) { mt.transparent = p.alpha < 1; mt.opacity = p.alpha; } });
+    }
   }
   for (const m of mounts) {
     const r = m.rig;
@@ -2904,6 +3189,10 @@ function updateHUD(dt) {
   const dashName = p.mount ? 'Gallop' : 'Dash';
   if (p.dashCd <= 0) { dashEl.textContent = `${dashName} ready`; dashEl.classList.add('ready'); }
   else { dashEl.textContent = `${dashName} ${p.dashCd.toFixed(1)}s`; dashEl.classList.remove('ready'); }
+  const A = ABIL(), abEl = $('abilTxt');
+  if (p.abilT > 0) { abEl.textContent = `${A.name} ${p.abilT.toFixed(1)}s`; abEl.classList.add('ready'); }
+  else if (p.abilCd <= 0) { abEl.textContent = `[Q] ${A.name} ready`; abEl.classList.add('ready'); }
+  else { abEl.textContent = `${A.name} ${Math.ceil(p.abilCd)}s`; abEl.classList.remove('ready'); }
   $('weaponTxt').textContent = p.mount ? (MT[p.mount.type].ram ? 'Riding: ram hunters at speed' : 'Riding: weapons stowed') : `${W().name} · [F] ${SIDE().name}`;
   skullSpans.forEach((s, i) => s.classList.toggle('on', i < level));
   $('threatName').textContent = LV_NAME[level - 1];
@@ -2921,13 +3210,17 @@ function updateHUD(dt) {
     else if (mawNear) hint = "A Gloom Maw! Don't touch it.";
     else if (p.mount && flying(p) && lavaAt(p.x, p.z)) hint = "Lava below! Don't dismount here.";
     else if (near) hint = `[E] Ride the ${MT[near.type].name}`;
+    else if (p.noAbilT > 0) hint = `Dismount with [E] to use ${ABIL().name}`;
+    else if (p.invisMsgT > 0) hint = "You can't attack while invisible";
     else if (p.noAtkT > 0) hint = 'Dismount with [E] to attack';
     else if (!p.mount && gtime < 8) hint = 'Find a mount! Look for gold dots on the map.';
     $('hint').textContent = hint;
-    drawMinimap();
+    mapT -= dt;
+    if (mapT <= 0) { mapT = 1 / Q.mapHz; drawMinimap(); }
   }
 }
 
+let mapT = 0;
 function drawMinimap() {
   const S = mm.width, c = S / 2, R = 60, sc = (c - 6) / R;
   mctx.clearRect(0, 0, S, S);
@@ -2991,11 +3284,12 @@ function startGame() {
   clearWorld();
   SEED = (Math.random() * 1e9) | 0;
   player = newPlayer();
+  FOOT.speed = CHAR().speed;
   slash.geometry.dispose(); slash.geometry = slashGeo(SIDE());
   gtime = 0; level = 1; spawnT = 3; gold = 0; kills = 0; shake = 0; hurtFlash = 0; lastHitBy = ''; deathMsg = ''; curBiome = 'forest'; biomeHold = 0;
   mouse.down = false;
   addMount('horse', 4.5, -2.5).face = Math.PI;
-  updateChunks(0, 0);
+  updateChunks(0, 0, true);
   camTarget.set(0, 0, 0);
   state = 'play';
   music.setLevel(1); music.setBiome('forest'); music.setMode('play'); music.setPaused(false);
@@ -3036,8 +3330,6 @@ function gameOver() {
 // ======================================================================
 // Title screen: hero customization with a live, turning preview
 // ======================================================================
-const LOOK_LBL = { skin: 'Skin', hair: 'Hair', style: 'Hair style', beard: 'Beard', tunic: 'Tunic', cloak: 'Cloak' };
-const STYLE_LBL = { short: 'Short', long: 'Long', ponytail: 'Ponytail', bald: 'Bald' };
 const pv = { renderer: null, scene: null, cam: null, rig: null, t: 0 };
 function initPreview() {
   try {
@@ -3101,8 +3393,27 @@ function buildAudioUI() {
       l.appendChild(r);
       box.appendChild(l);
     }
+    const l = document.createElement('label');
+    l.textContent = 'Graphics';
+    const sel = document.createElement('select');
+    sel.setAttribute('aria-label', 'Graphics quality');
+    sel.title = 'Auto picks the best quality your device can run smoothly';
+    for (const v of ['auto', ...Q_ORDER]) {
+      const o = document.createElement('option');
+      o.value = v; o.textContent = v === 'auto' ? 'Auto' : QUALITY[v].label;
+      sel.appendChild(o);
+    }
+    sel.addEventListener('change', () => {
+      gfx.mode = sel.value;
+      saveGfx();
+      if (gfx.mode === 'auto') { fpsMon.settled = false; applyQuality(gfx.detected); } else applyQuality(gfx.mode);
+      sel.blur(); sfx('ui');
+    });
+    l.appendChild(sel);
+    box.appendChild(l);
   }
   syncAudioUI();
+  syncGfxUI();
 }
 function toggleMute() {
   if (unmuteTo) { setVolume('music', unmuteTo.music); setVolume('sfx', unmuteTo.sfx); unmuteTo = null; }
@@ -3113,36 +3424,36 @@ function toggleMute() {
   syncAudioUI();
 }
 
-function saveHero() { try { localStorage.setItem('epicEscapeHero', JSON.stringify(hero)); } catch (e) { /* ignore */ } }
-function buildOutfitUI() {
-  const pick = (key, val) => { hero[key] = val; saveHero(); buildOutfitUI(); rebuildPreview(); sfx('ui'); };
-  const mk = (cls, html, on, fn) => {
+// Character select: a row of named heroes, and the chosen one's details beside the preview
+const pips = (n) => '◆'.repeat(n) + '<span class="off">' + '◆'.repeat(5 - n) + '</span>';
+function selectChar(id) {
+  charId = id;
+  Object.assign(hero, heroOf(id));
+  try { localStorage.setItem('epicEscapeChar', id); } catch (e) { /* ignore */ }
+  buildCharUI(); rebuildPreview();
+}
+function buildCharUI() {
+  const list = $('charList'); list.innerHTML = '';
+  for (const [id, C] of Object.entries(CHARACTERS)) {
     const b = document.createElement('button');
-    b.type = 'button'; b.className = `choice ${cls}${on ? ' on' : ''}`; b.innerHTML = html;
-    b.addEventListener('click', (ev) => { ev.currentTarget.blur(); fn(); });
-    return b;
-  };
-  const wEl = $('optWeapon'); wEl.innerHTML = '';
-  for (const [k, w] of Object.entries(WEAPONS)) wEl.appendChild(mk('wpn', `<b>${w.name}</b>${w.desc}`, hero.weapon === k, () => pick('weapon', k)));
-  const sEl = $('optSidearm'); sEl.innerHTML = '';
-  for (const [k, w] of Object.entries(SIDEARMS)) sEl.appendChild(mk('wpn', `<b>${w.name}</b>${w.desc}`, hero.sidearm === k, () => pick('sidearm', k)));
-  const lEl = $('optLooks'); lEl.innerHTML = '';
-  for (const key of Object.keys(LOOKS)) {
-    const lbl = document.createElement('div'); lbl.className = 'lbl'; lbl.textContent = LOOK_LBL[key];
-    const row = document.createElement('div'); row.className = 'choices';
-    for (const v of LOOKS[key]) {
-      let b;
-      if (typeof v === 'string' && v[0] === '#') {
-        b = mk('swatch', '', hero[key] === v, () => pick(key, v));
-        b.style.background = v; b.title = v; b.setAttribute('aria-label', `${LOOK_LBL[key]} ${v}`);
-      } else b = mk('', key === 'beard' ? (v ? 'Yes' : 'No') : STYLE_LBL[v], hero[key] === v, () => pick(key, v));
-      row.appendChild(b);
-    }
-    lEl.append(lbl, row);
+    b.type = 'button'; b.className = `choice charBtn${id === charId ? ' on' : ''}`;
+    b.innerHTML = `<b>${C.name}</b>${C.title}`;
+    b.setAttribute('aria-pressed', id === charId);
+    b.addEventListener('click', (ev) => { ev.currentTarget.blur(); if (id !== charId) { selectChar(id); sfx('ui'); } });
+    list.appendChild(b);
   }
+  const C = CHAR(), A = ABIL(), Wp = WEAPONS[C.weapon], Sd = SIDEARMS[C.sidearm];
+  const hpP = clamp(Math.round((C.hp - 70) / 14), 1, 5), spP = clamp(Math.round((C.speed - 5) / 0.35), 1, 5);
+  $('charInfo').innerHTML = `
+    <div class="charName">${C.name} <span>· ${C.title}</span></div>
+    <div class="charBlurb">${C.blurb}</div>
+    <div class="charStats"><span>Health <i>${pips(hpP)}</i></span><span>Speed <i>${pips(spP)}</i></span></div>
+    <div class="charRow"><b>Ability [Q]: ${A.name}</b> ${A.desc} <em>${A.cd}s cooldown${A.foot ? ', on foot' : ''}</em></div>
+    <div class="charRow"><b>${Wp.name}</b> ${Wp.desc}</div>
+    <div class="charRow"><b>${Sd.name} [F]</b> ${Sd.desc}</div>`;
 }
 initPreview();
-buildOutfitUI();
+buildCharUI();
 buildAudioUI();
 rebuildPreview();
 
@@ -3159,12 +3470,85 @@ $('againBtn').addEventListener('click', startGame);
 if (best) $('bestTxt').textContent = `Best score: ${best}`;
 
 // ======================================================================
+// Graphics quality: apply a tier, and auto-detect one from the frame rate
+// ======================================================================
+function saveGfx() { try { localStorage.setItem('epicEscapeGfx', JSON.stringify(gfx)); } catch (e) { /* ignore */ } }
+function applyQuality(name) {
+  if (!QUALITY[name]) return;
+  const prev = Q;
+  qName = name; Q = QUALITY[name];
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, Q.ratio));
+  renderer.setSize(innerWidth, innerHeight);
+  if (prev.shadows !== Q.shadows || prev.soft !== Q.soft) {
+    sun.castShadow = Q.shadows > 0;
+    if (Q.shadows) {
+      if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; }
+      sun.shadow.mapSize.set(Q.shadows, Q.shadows);
+      SHADOW_TEXEL = 116 / Q.shadows;
+    }
+    renderer.shadowMap.type = Q.soft ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
+    scene.traverse((o) => { if (o.material) for (const m of [].concat(o.material)) m.needsUpdate = true; });
+  }
+  if (prev.grass !== Q.grass) { // rebuild chunk meshes with the new grass density
+    for (const c of [...built]) unbuildChunk(c);
+    buildQ.length = 0;
+    for (const c of chunks.values()) c.queued = false;
+    lastChunkKey = '';
+    updateChunks(player && state !== 'menu' ? player.x : camTarget.x, player && state !== 'menu' ? player.z : camTarget.z, true);
+  }
+  if (parts.length > Q.parts) parts.splice(0, parts.length - Q.parts);
+  fpsMon.reset();
+  syncGfxUI();
+}
+const fpsMon = {
+  t: 0, n: 0, warm: AUTO_Q.warm, settled: false,
+  reset() { this.t = 0; this.n = 0; this.warm = AUTO_Q.warm; },
+  frame(raw) {
+    // Only judge frames from a visible tab, and skip hitches from tab switches
+    if (gfx.mode !== 'auto' || document.hidden || raw > 0.25 || (state !== 'menu' && state !== 'play')) return;
+    if (this.warm > 0) { this.warm -= raw; return; }
+    if (state === 'menu' && this.settled) return;
+    this.t += raw; this.n++;
+    const win = state === 'menu' ? AUTO_Q.sample : AUTO_Q.playWin;
+    if (this.t < win) return;
+    const fps = this.n / this.t, min = state === 'menu' ? AUTO_Q.fps : AUTO_Q.playFps;
+    this.t = 0; this.n = 0;
+    const i = Q_ORDER.indexOf(qName);
+    if (fps < min && i < Q_ORDER.length - 1) {
+      applyQuality(Q_ORDER[i + 1]);
+      gfx.detected = qName; saveGfx();
+      if (state === 'play') gfxNote(`Graphics lowered to ${Q.label} for smoother play`);
+    } else if (state === 'menu') {
+      this.settled = true;
+      if (gfx.detected !== qName) { gfx.detected = qName; saveGfx(); }
+    }
+  },
+};
+let gfxNoteT = null;
+function gfxNote(txt) {
+  const el = $('gfxNote');
+  el.textContent = txt; el.classList.remove('hidden');
+  clearTimeout(gfxNoteT);
+  gfxNoteT = setTimeout(() => el.classList.add('hidden'), 3500);
+}
+function syncGfxUI() {
+  for (const sel of document.querySelectorAll('.audioCtl select')) {
+    sel.value = gfx.mode;
+    sel.options[0].textContent = `Auto (${Q.label})`;
+  }
+}
+
+// ======================================================================
 // Main loop
 // ======================================================================
 const clock = new THREE.Clock();
-updateChunks(0, 0);
-renderer.setAnimationLoop(() => {
-  const dt = Math.min(clock.getDelta(), 0.05);
+updateChunks(0, 0, true);
+renderer.setAnimationLoop(() => frame(clock.getDelta()));
+// One game frame. `draw` = false skips rendering (used by the test hook to fast-forward).
+function frame(raw, draw = true) {
+  if (draw) fpsMon.frame(raw);
+  const dt = Math.min(raw, 0.05);
+  clockDt = dt;
   if (state !== 'paused') {
     clockT += dt;
     if (state === 'play') {
@@ -3190,14 +3574,15 @@ renderer.setAnimationLoop(() => {
     updateCamera(dt);
   }
   updateHUD(dt);
+  if (!draw) return;
   renderer.render(scene, camera);
   renderPreview(dt);
-});
+}
 
 // Debug hooks for testing in the console
 window.epic = {
   get state() { return state; }, get player() { return player; }, enemies, mounts, projs,
-  setTime: (t) => { gtime = t; }, hero, addMount, shoot: (a) => shoot(a), twisters, biomeKind, chunks, addTwister,
+  setTime: (t) => { gtime = t; }, advance: (secs, fps = 60) => { for (let i = 0; i < secs * fps; i++) frame(1 / fps, false); }, LAVA, hero, selectChar, gfx, applyQuality, quality: () => qName, fpsMon, paintGround, addMount, shoot: (a) => shoot(a), twisters, biomeKind, chunks, addTwister,
   CAM, makeModel, scene, addPickup, pickups,
   get render() { return { calls: renderer.info.render.calls, tris: renderer.info.render.triangles }; },
   barricades, snares, setBlockade, bombs, lavaAt, lavaF, biomeB, setLevelT: (t) => { trapT = t; },

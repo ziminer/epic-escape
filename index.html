@@ -28,7 +28,7 @@
   .fill.hp { background: linear-gradient(90deg, #8e1b1b, #e0473a); }
   .fill.mount { background: linear-gradient(90deg, #7a5a1e, #e8c46a); }
   .ability { font-size: 12px; opacity: 0.9; }
-  #dashTxt.ready { color: #9fe39f; }
+  #dashTxt.ready, #abilTxt.ready { color: #9fe39f; }
 
   #threat { position: absolute; top: 16px; left: 50%; transform: translateX(-50%); text-align: center; padding: 8px 18px; background: var(--panel); border: 1px solid var(--edge); border-radius: 10px; }
   #skulls { font-size: 22px; letter-spacing: 4px; }
@@ -67,19 +67,22 @@
   #previewWrap { position: relative; background: radial-gradient(ellipse at 50% 70%, rgba(232,196,106,0.18), rgba(0,0,0,0.25)); border: 1px solid var(--edge); border-radius: 12px; }
   #heroPreview { display: block; width: 220px; height: 280px; }
   #previewWrap .small { position: absolute; bottom: 8px; left: 0; right: 0; text-align: center; margin: 0; }
-  .optGroup { margin-bottom: 10px; }
-  .optGroup .lbl { margin-bottom: 5px; }
   .choices { display: flex; flex-wrap: wrap; gap: 6px; }
   .choice { font-family: Georgia, serif; font-size: 13px; font-weight: 400; letter-spacing: 0; color: var(--ink); background: rgba(0,0,0,0.35); border: 1px solid rgba(232,196,106,0.3); border-radius: 8px; padding: 6px 10px; box-shadow: none; text-align: left; }
   .choice:hover { filter: none; border-color: var(--gold); }
   .choice.on { border-color: var(--gold); background: rgba(232,196,106,0.2); box-shadow: 0 0 0 1px var(--gold) inset; }
   .choice b { display: block; font-family: 'Cinzel', Georgia, serif; color: var(--gold); font-size: 13px; }
-  .choice.wpn { flex: 1 1 140px; max-width: 200px; }
-  .swatch { width: 26px; height: 26px; padding: 0; border-radius: 50%; border: 2px solid rgba(0,0,0,0.4); box-shadow: none; }
-  .swatch:hover { filter: brightness(1.1); }
-  .swatch.on { border-color: var(--gold); box-shadow: 0 0 0 2px rgba(232,196,106,0.5); }
-  .looks { display: grid; grid-template-columns: auto 1fr; gap: 6px 12px; align-items: center; }
-  .looks .lbl { margin: 0; }
+  #charList { display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); margin-bottom: 12px; }
+  #charInfo { font-family: Georgia, serif; font-size: 14px; line-height: 1.45; }
+  .charName { font-family: 'Cinzel', Georgia, serif; font-size: 24px; font-weight: 800; color: var(--gold); }
+  .charName span { font-size: 15px; font-weight: 600; color: var(--ink); opacity: 0.85; }
+  .charBlurb { font-style: italic; opacity: 0.85; margin-bottom: 8px; }
+  .charStats { display: flex; gap: 22px; margin-bottom: 8px; color: var(--gold); font-size: 13px; }
+  .charStats i { font-style: normal; color: #ff8a5c; letter-spacing: 2px; margin-left: 4px; }
+  .charStats .off { opacity: 0.2; }
+  .charRow { margin-bottom: 6px; }
+  .charRow b { font-family: 'Cinzel', Georgia, serif; color: var(--gold); font-size: 13px; margin-right: 4px; }
+  .charRow em { font-size: 12px; opacity: 0.7; }
   #changeBtn { margin-left: 10px; font-size: 16px; padding: 10px 20px; background: rgba(0,0,0,0.35); color: var(--gold); border: 1px solid var(--edge); box-shadow: none; }
   @media (max-width: 700px) {
     #outfit { grid-template-columns: 1fr; }
@@ -89,6 +92,9 @@
   .audioCtl { display: flex; gap: 18px; justify-content: center; align-items: center; margin-top: 14px; font-family: Georgia, serif; font-size: 13px; }
   .audioCtl label { display: flex; align-items: center; gap: 8px; color: var(--gold); }
   .audioCtl input[type=range] { width: 110px; accent-color: #e8c46a; }
+  .audioCtl { flex-wrap: wrap; }
+  .audioCtl select { font-family: Georgia, serif; font-size: 13px; color: var(--ink); background: rgba(0,0,0,0.45); border: 1px solid var(--edge); border-radius: 6px; padding: 3px 6px; }
+  #gfxNote { position: absolute; left: 50%; top: 92px; transform: translateX(-50%); font-family: Georgia, serif; font-size: 13px; padding: 5px 12px; background: var(--panel); border: 1px solid var(--edge); border-radius: 8px; }
   #muteTag { position: absolute; right: 16px; top: 204px; font-size: 12px; padding: 4px 10px; background: var(--panel); border: 1px solid var(--edge); border-radius: 8px; }
   @media (max-width: 700px) { #muteTag { top: 134px; } }
 
@@ -111,13 +117,14 @@
   <div id="bars">
     <div class="bar"><div class="lbl">Hero</div><div class="track"><div id="hpFill" class="fill hp"></div></div></div>
     <div class="bar hidden" id="mountBar"><div class="lbl" id="mountName">Mount</div><div class="track"><div id="mhpFill" class="fill mount"></div></div></div>
-    <div class="ability"><span id="weaponTxt">Hunter's Bow · [F] Sword</span> · <span id="dashTxt" class="ready">Dash ready</span></div>
+    <div class="ability"><span id="weaponTxt">Hunter's Bow · [F] Sword</span> · <span id="dashTxt" class="ready">Dash ready</span><br><span id="abilTxt" class="ready"></span></div>
   </div>
   <div id="threat"><div id="skulls"></div><div id="threatName">Noticed</div></div>
   <canvas id="minimap" width="360" height="360"></canvas>
   <div id="stats"></div>
   <div id="hint"></div>
   <div id="muteTag" class="hidden">Muted · [M]</div>
+  <div id="gfxNote" class="hidden"></div>
   <div id="banner"><div id="bannerT"></div><div id="bannerS"></div></div>
 </div>
 <div id="hurt"></div>
@@ -125,19 +132,20 @@
 <div id="menu" class="screen">
   <div class="card">
     <h1>Epic Escape</h1>
-    <div class="tag">The hunt is on. Ride to escape, ram or dismount to fight, steal your hunters' beasts, and mind the land itself.</div>
+    <div class="tag">The hunt is on. Pick your hero. Ride to escape, ram or dismount to fight, steal your hunters' beasts, and mind the land itself.</div>
     <div id="outfit">
-      <div id="previewWrap"><canvas id="heroPreview" width="440" height="560"></canvas><div class="small">Your hero</div></div>
+      <div id="previewWrap"><canvas id="heroPreview" width="440" height="560"></canvas><div class="small">&nbsp;</div></div>
       <div>
-        <div class="optGroup"><div class="lbl">Primary weapon (on foot)</div><div class="choices" id="optWeapon"></div></div>
-        <div class="optGroup"><div class="lbl">Sidearm · [F] / right-click</div><div class="choices" id="optSidearm"></div></div>
-        <div class="optGroup looks" id="optLooks"></div>
+        <div class="lbl">Choose your hero</div>
+        <div class="choices" id="charList"></div>
+        <div id="charInfo"></div>
       </div>
     </div>
     <div class="controls">
       <kbd>WASD / Arrows</kbd><span>Move &amp; steer</span>
       <kbd>Click (hold) / Space</kbd><span>Fire your weapon toward the cursor (on foot)</span>
       <kbd>Right-click / F</kbd><span>Sidearm strike (also cuts down arrows &amp; spells)</span>
+      <kbd>Q</kbd><span>Your hero's ability</span>
       <kbd>E</kbd><span>Mount / dismount a creature (no shooting while riding, but you can ram)</span>
       <kbd>Shift</kbd><span>Dash (on foot) · Gallop boost (riding)</span>
       <kbd>P / Esc</kbd><span>Pause</span>

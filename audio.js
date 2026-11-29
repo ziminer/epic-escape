@@ -110,7 +110,14 @@ const SFX = {
   start:    (o, t) => { [294, 440, 587].forEach((f, i) => tone(o, t + i * 0.12, { type: 'sawtooth', f, a: 0.03, dec: 0.4 + i * 0.15, vol: 0.09, filt: 1800 })); },
   death:    (o, t) => { [440, 349, 294, 220].forEach((f, i) => tone(o, t + i * 0.28, { type: 'triangle', f, a: 0.02, dec: 0.6 + i * 0.2, vol: 0.18 })); tone(o, t, { f: 110, f2: 40, dec: 0.8, vol: 0.4 }); },
   noAttack: (o, t) => tone(o, t, { type: 'square', f: 220, dec: 0.06, vol: 0.05, filt: 1200 }),
+  bonk:     (o, t) => { tone(o, t, { f: 140, f2: 55, dec: 0.18, vol: 0.5 }); noise(o, t, { type: 'lowpass', f: 1200, f2: 250, dec: 0.15, vol: 0.4 }); tone(o, t + 0.12, { type: 'triangle', f: 1320, dec: 0.3, vol: 0.06 }); tone(o, t + 0.2, { type: 'triangle', f: 1760, dec: 0.3, vol: 0.05 }); },
   ui:       (o, t) => tone(o, t, { type: 'triangle', f: 880, dec: 0.06, vol: 0.08 }),
+  warcry:   (o, t) => { for (const dt of [-10, 0, 9]) tone(o, t, { type: 'sawtooth', f: 165, f2: 120, a: 0.04, dec: 0.7, vol: 0.12, detune: dt, filt: 1400 }); noise(o, t, { type: 'lowpass', f: 900, f2: 200, a: 0.02, dec: 0.6, vol: 0.4 }); tone(o, t, { f: 70, f2: 35, dec: 0.5, vol: 0.4 }); },
+  rapid:    (o, t) => { for (let i = 0; i < 4; i++) tone(o, t + i * 0.05, { type: 'square', f: 440 * 2 ** (i / 4), dec: 0.08, vol: 0.06, filt: 3000 }); noise(o, t, { f: 3000, q: 2, dec: 0.2, vol: 0.12 }); },
+  haste:    (o, t) => { noise(o, t, { f: 600, f2: 4000, q: 1, a: 0.05, dec: 0.35, vol: 0.3 }); tone(o, t, { type: 'triangle', f: 330, f2: 880, a: 0.02, dec: 0.3, vol: 0.12 }); },
+  freeze:   (o, t) => { noise(o, t, { type: 'highpass', f: 3000, f2: 8000, a: 0.02, dec: 0.8, vol: 0.25 }); [1760, 2093, 2637, 3136].forEach((f, i) => tone(o, t + i * 0.05, { type: 'sine', f, dec: 0.6, vol: 0.06 })); tone(o, t, { f: 120, f2: 60, dec: 0.4, vol: 0.3 }); },
+  frost:    (o, t) => { tone(o, t, { type: 'sine', f: 1400, f2: 700, dec: 0.15, vol: 0.1 }); noise(o, t, { type: 'highpass', f: 4000, dec: 0.12, vol: 0.12 }); },
+  veil:     (o, t) => { noise(o, t, { type: 'lowpass', f: 1800, f2: 300, a: 0.03, dec: 0.8, vol: 0.4 }); tone(o, t, { type: 'sine', f: 600, f2: 200, a: 0.05, dec: 0.5, vol: 0.06 }); },
 };
 const lastPlay = {};
 export function sfx(name, opts = {}) {
