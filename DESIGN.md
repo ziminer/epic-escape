@@ -9,7 +9,7 @@ An endless fantasy escape game. The hero flees bands of humanoid hunters. Riding
 ## Controls (keyboard + mouse)
 | Input | Action |
 |---|---|
-| WASD / Arrows | Move / steer |
+| WASD / Arrows | Move / steer: W/↑ up the screen, S/↓ down, A/← left, D/→ right. Riding, pressing against the way your creature is moving reins it in to a stop before it sets off the new way |
 | Left click (hold) / Space | Fire your primary weapon toward the cursor / in the facing direction |
 | Right click / F | Sidearm strike: backup melee that also cuts arrows and spells out of the air |
 | Q | Your hero's ability |
@@ -25,6 +25,7 @@ An endless fantasy escape game. The hero flees bands of humanoid hunters. Riding
 
 ## Game loop: endless survival
 - The threat level rises over time (6 tiers: Noticed → Hunted → Pursued → Besieged → Doomed → Legendary). Each tier spawns more enemies, spawns them faster, adds new hunter types, and puts more of them on mounts.
+- There's a cap on hunters at once (rising with the threat level). Every unlocked hunter type always gets a turn: if one has nobody in the hunt and the cap is full, the farthest off-screen low-tier hunter quietly drops out to make room (or, if they're all close by, the newcomer squeezes in up to 2 over the cap). So new arrivals like Dark Knights and Wraiths always show up when their tier begins.
 - Score = time survived + gold collected + kills. The best score is saved locally.
 - A run ends when the hero's health reaches zero.
 
@@ -34,7 +35,7 @@ On the title screen you pick one of five named heroes (Bob, Ava, Gary, Albert or
 | Hero | Health | Foot speed | Weapons | Ability [Q] |
 |---|---|---|---|---|
 | **Bob**, Archer | 100 | 6.0 | Hunter's Bow, Sword | **Machine Gun Arrows** (20s, on foot): fires four times as fast for 5s (about 11 arrows a second; hold to keep firing) |
-| **Ava**, Shadow | 90 | 6.3 | Throwing Knives, Sword | **Invisibility** (20s, also while riding): invisible for 5s. She can move but not attack. Hunters can't see or follow her: they stop shooting, ramming, bombing and shoving, and search around where she vanished |
+| **Ava**, Shadow | 90 | 6.3 | Throwing Knives, Sword | **Invisibility** (20s, also while riding): invisible for 5s. She (and her mount) fade to a pale, see-through ghost. She can move but not attack. Hunters can't see or follow her: they stop shooting, ramming, bombing and shoving, and search around where she vanished |
 | **Gary**, Runner | 85 | 7.0 | Hunter's Bow, Spear | **Double Speed** (20s, also while riding): double top speed and acceleration for 5s |
 | **Albert**, Swordsman | 130 | 5.6 | Heavy Crossbow, Sword | **Bladestorm** (20s, on foot): spins for 5s with his sword out, slashing every hunter within reach 4 times a second (16 damage each) and cutting down their shots. He can move, but not fire. No damage can touch him while spinning (lava and Gloom Maws still kill) |
 | **Freya**, Sorceress | 90 | 5.8 | Frost Staff, Spear | **Freeze** (30s): every hunter within 10 units is frozen solid in a block of ice for 10s (they can't move or attack, but can still be hurt); enemy shots and spell-bombs in range shatter |
@@ -52,7 +53,7 @@ Each hero carries a fixed primary weapon and sidearm. Primary weapons are aimed 
 | Heavy Crossbow | 52 | Slow (0.95s) | Bolts fly fast and punch through up to 2 hunters (each one deals 25% less) |
 | Fire Staff | 26 | Medium (0.75s) | Fireballs burst on impact, against cover or at the end of their flight, scorching everyone within 2.6 units for up to 18 more |
 | Frost Staff | 22 | Medium (0.6s) | Icy bolts chill hunters to half speed for 2s |
-| Throwing Knives | 14 × 3 | Fast (0.45s) | A fan of three spinning knives; short range (about 13 units) |
+| Throwing Knives | 18 × 2 | Fast (0.45s) | A pair of spinning knives in a narrow fan; short range (about 13 units) |
 
 | Sidearm | Damage | Speed | Reach / arc |
 |---|---|---|---|
@@ -66,28 +67,31 @@ Every sidearm can also cut incoming arrows and spells out of the air within its 
 | Creature | Speed | Health | Ram (full speed) | Special | Where it comes from |
 |---|---|---|---|---|---|
 | Moonmane Horse | Fast | Low | 22 | — | Roams wild; Dark Knights ride them |
-| War Boar | Slowest | High | 34 | Smashes through trees, rocks and webs at speed. Each smash costs it: a tree cuts its speed to about 60% and holds it to 70% for 0.4s; a rock cuts it to about 35% and holds it to 45% for 0.8s (and hurts the boar more) | Roams wild; Orc Hunters ride them |
+| War Boar | Slowest, and slow to turn (about 1s for a 90° turn at full speed; pivots much faster when slow, and orc riders ease off to wheel round) | High | 34 | Smashes through trees, rocks and webs at speed. Each smash costs it: a tree cuts its speed to about 60% and holds it to 70% for 0.4s; a rock cuts it to about 35% and holds it to 45% for 0.8s (and hurts the boar more) | Roams wild; Orc Hunters ride them |
 | Griffin | Fast | Lowest | none | Flies over terrain, webs and Gloom Maws | Rarely found wild (about 1 in 9 wild creatures); Dark Mages ride them |
 | Dire Wolf | Fast | Low | 16 | — | Only from Goblin riders (steal one!) |
-| Wyvern | Fastest | High | 42 | Flies; swoops to ram hunters on the ground too | Only from Wraith riders (steal one!) |
+| Gargoyle | Fast | High | 44 | Living stone with bat wings. Flies; swoops to ram hunters on the ground too | Only from Wraith riders (steal one!) |
 
 - Wild creatures roam the map. Walk up and press E to ride.
 - When an enemy rider dismounts to attack, their creature stands nearby. You can steal it, and they'll run back to remount it if you get away.
 
-## Hunters (all humanoid, ranged, and always mounted)
+## Hunters (humanoid, ranged and mounted, plus dragons at the end)
 | Tier | Hunter | Weapon | Arrives on |
 |---|---|---|---|
 | 1 | Goblin Archers | Short bow | Dire Wolves |
 | 2 | Orc Hunters | Their boar (ram); heavy bow once unhorsed | War Boars |
 | 3 | Dark Mages | Spell-bombs dropped from the saddle; slow homing hexes once grounded | Griffins |
 | 4 | Dark Knights | Couched lance (ram); crossbow once unhorsed | Horses |
-| 5 | Wraiths | Spectral staff; drift through terrain on foot | Wyverns |
+| 5 | Wraiths | Spectral staff, cast from the saddle; slows you | Gargoyles |
+| 6 | **Dragons** (no rider) | Fire breath that leaves a wall of fire | Their own wings |
 
 - Every hunter arrives mounted and must dismount to shoot. Riders gallop toward you, dismount within range, then keep their distance, strafe, and shoot.
 - **Outrunning the hunt:** while you're on the move, hunters left more than about 55 units behind you give up and vanish (anyone over 100 units away vanishes regardless). A fresh hunter appears ahead of you shortly after, and while you're running most new hunters spawn up ahead to cut you off rather than behind. Standing still, nobody gives up.
 - From Hunted (level 2) on, at least two Orc Hunters on boars are always in the chase. A new one spawns whenever there are fewer, and because boars are slow, they spawn ahead of where you're heading so they can cut you off.
-- **Orc Hunters and Dark Knights are the exception: they never get off.** They charge on their mounts and ram you (orcs about 16 damage, knights about 14, more at speed). They knock you aside, thunder past, then wheel round for another pass about every 2.5 seconds. Orc boars smash through trees on the way. Knight horses are faster, and knights carry lances that they hold raised while riding and level at you when they charge. Kill the mount and the rider falls back to its bow or crossbow. While charging they keep their heads down and don't swerve round obstacles. A rammer that crashes head-on into something it can't smash through (a pillar, a tree for a knight's horse, a rock for a boar that isn't at full tilt) is **dazed** for a second: it stops dead with stars circling its head, then recovers. Lure them into rocks!
-- **Dark Mages stay on their griffins too.** They circle about 6 units above you and every 2–3 seconds drop a spell-bomb. A purple ring marks where it will land (it leads your movement a little), and it lands about a second later in a 2.2-unit burst for 16 damage that knocks you back. Run out of the ring to dodge it. Flying doesn't save you: if you're in the air (on a griffin or wyvern, or tossed by a dust devil), the bomb bursts at your height instead, above the ring. Kill the griffin and the mage casts homing hexes on foot.
+- **Orc Hunters and Dark Knights are the exception: they never get off.** They charge on their mounts and ram you (orcs about 16 damage, knights about 14, more at speed). They knock you aside, thunder past, then wheel round for another pass about every 2.5 seconds. A charge brings them up to the full top speed of their creature, as fast as you'd be on it, but never faster. Orc boars smash through trees on the way. Knight horses are faster, and knights carry lances that they hold raised while riding and level at you when they charge. Kill the mount and the rider falls back to its bow or crossbow. While charging they keep their heads down and don't swerve round obstacles. A rammer that crashes head-on into something it can't smash through (a pillar, a tree for a knight's horse, a rock for a boar that isn't at full tilt) is **dazed** for a second: it stops dead with stars circling its head, then recovers. Lure them into rocks!
+- **Dark Mages stay on their griffins too.** They circle about 6 units above you and every 2–3 seconds drop a spell-bomb. A purple ring marks where it will land (it leads your movement a little), and it lands about a second later in a 2.2-unit burst for 16 damage that knocks you back. Run out of the ring to dodge it. Flying doesn't save you: if you're in the air (on a griffin or gargoyle, or tossed by a dust devil), the bomb bursts at your height instead, above the ring. Kill the griffin and the mage casts homing hexes on foot.
+- **Wraiths never dismount either.** Their gargoyles fly in, land within range (about 10 units) and crouch while the wraith casts spectral bolts from the saddle, backing off if you come too close. If you get away, the gargoyle takes off and flies after you. A hit slows you to 65% speed for half a second. Kill the gargoyle and the wraith drifts through terrain on foot.
+- **Dragons (Legendary, the final threat level)** are great horned beasts with no rider. At least one is always on the wing from Legendary on (two at most). They fly about 4 units up, circling within range. Every 3.5–5 seconds, after a wind-up where their jaws flare, they breathe a 14-unit line of fire toward where you're heading. It lands as a **wall of fire** that burns for 5 seconds and scorches anyone on the ground who stands in it or passes through: you, hunters and their mounts (8 damage every 0.45s). Flyers are above it. Lure hunters through it! Dragons have 340 health; arrows and spells reach them but swords don't, and they drop 6 coins and a potion when slain.
 - Arrows and spells are deliberately slow, so you can read and dodge them.
 - There's a short wind-up before each shot (the arm rises and staff orbs swell). That's your window to dodge or slash the shot.
 - Hunters on foot also shove you if they touch you.
@@ -99,14 +103,14 @@ From threat level 2 (Hunted), about every 9–14 seconds (faster from level 4), 
 - On the minimap, barricades show as small brown dots. Snares don't appear there.
 
 ## World: four lands
-The world is endless and procedurally generated. A single slow noise field decides the land, so the lands always come in the same order: **Greenwood → Scorched Sands → Gloomwood → Burning Wastes**. Each only borders its neighbours in that chain. Roughly 43% of the map is Greenwood, 21% Sands, 18% Gloomwood and 18% Burning Wastes. The lands are large: a straight ride across the Sands or the Gloomwood is typically about 150 units (roughly 13 seconds on a horse, about 25 on foot), and the Greenwood and Burning Wastes are bigger still. The start area is always Greenwood, and the first border is usually a few hundred units away. The ground, sky, fog and light blend across each border, and a banner names each land as you enter it. Every run starts in the Greenwood.
+The world is endless and procedurally generated. A single slow noise field decides the land, so the lands always come in the same order: **Greenwood → Scorched Sands → Gloomwood → Burning Wastes**. Each only borders its neighbours in that chain. Roughly 33% of the map is Greenwood, 21% Sands, 32% Gloomwood and 14% Burning Wastes. The lands are large: a typical straight ride across the Sands is about 160 units (roughly 14 seconds on a horse), the Gloomwood about 280, the Burning Wastes about 400 and the Greenwood about 550. The start area is always Greenwood, and the first border is usually a few hundred units away. The ground, sky, fog and light blend across each border, and a banner names each land as you enter it. Every run starts in the Greenwood.
 
 | Land | Looks like | Hazard |
 |---|---|---|
 | The Greenwood | Meadows, forests, ponds, rocks, ruins | **Spiderwebs**: anyone who runs into one is stuck nearly still for 1.6s, then the web tears. Dash or gallop to break free at once. Boars barge straight through. |
 | The Scorched Sands | Sand, cacti, sandstone, bones, rare oases | **Dust devils** wander the sands. They sweep up anyone they touch (8 damage), whirl them round the funnel high in the air for about a second, then toss them out spinning. You can't act while you're held, and you land wherever you're thrown, lava included. They also swallow arrows and spells that pass through. |
 | The Gloomwood | Dark pines, dead trees, glowing mushrooms, bogs | **Gloom Maws** never move, but they turn their jaws toward anyone near and open wider as you approach. Touching one means being devoured outright, mount and all. Flyers pass over safely. |
-| The Burning Wastes | An ash shore, then black volcanic rock cut by winding rivers and pools of glowing lava. Rivers are always a solid width (never shallow threads) and break off cleanly where the rock forms natural causeways across, so there's always a way through (in sampled areas over 90% of the rock is connected). Hexagonal basalt column clusters, crusted boulders along the banks, embers and rising sparks. Deeper in, the rivers widen and lakes appear (about a quarter to a third of the ground is lava). | **Lava**: all lava is deadly, and only lava looks like lava. It's drawn with a hard edge exactly where it turns deadly, and anyone on the ground whose centre crosses that edge burns up instantly, mount and all. Flyers are safe, but dismounting over lava is fatal. Hunters never wander or get jostled in, but a ram knocks them in. |
+| The Burning Wastes | An ash shore, then black volcanic rock cut by winding rivers and pools of glowing lava. The rivers and pools meander, with ragged, irregular shores full of small bays, points and the odd rock islet. Rivers are always a solid width (never shallow threads) and break off often where the rock forms natural causeways across, so there are many ways through (in sampled areas essentially all the rock is connected). Hexagonal basalt column clusters, crusted boulders along the banks, embers and rising sparks. Deeper in, the rivers widen and lakes appear (roughly 10–35% of the ground is lava, depending on the area). | **Lava**: all lava is deadly, and only lava looks like lava. It's drawn with a hard edge exactly where it turns deadly, and anyone on the ground whose centre crosses that edge burns up instantly, mount and all. Flyers are safe, but dismounting over lava is fatal. Hunters never wander or get jostled in, but a ram knocks them in. |
 
 - In the Burning Wastes the minimap shows the lava in orange at fine detail, so you can spot the rock crossings and plan a route. A hint warns "Lava below! Don't dismount here." while you fly over it.
 - Hazards treat the hero and hunters the same, so you can lure hunters into webs, dust devils and maws. Kills by hazards count toward your score.

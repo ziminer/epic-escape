@@ -49,16 +49,20 @@ function pickWeighted(list, wfn) {
 // Game data
 // ======================================================================
 const FOOT = { speed: 6.0, accel: 50, r: 0.45 }; // speed is set per character
+// Riding: pressing more than `angle` radians away from where the creature is heading reins it in
+// (brakes at `brake` x its acceleration) until it has nearly stopped; then it sets off the new way.
+const REIN = { angle: 2.2, brake: 1.6 };
 
 // Rideable creatures. Anyone (hero or enemy) can ride any of them.
-// w = how often it roams wild; wolves and wyverns only arrive under enemy riders (steal them!).
+// turn: max turning rate at full speed (radians/second; none = turns freely). Slower creatures pivot faster.
+// w = how often it roams wild; wolves and gargoyles only arrive under enemy riders (steal them!).
 // ram = damage dealt when the hero charges into a hunter at full speed (scales with speed; griffins can't ram).
 const MT = {
   horse:   { name: 'Moonmane Horse', plural: 'Horses',      speed: 11.6, accel: 19, hp: 90,  r: 0.85, w: 5, ram: 22 },
-  boar:    { name: 'War Boar',       plural: 'War Boars',   speed: 8.2,  accel: 14, hp: 170, r: 0.95, w: 3, ram: 34, smash: true },
+  boar:    { name: 'War Boar',       plural: 'War Boars',   speed: 8.2,  accel: 14, hp: 170, r: 0.95, w: 3, ram: 34, smash: true, turn: 1.5 },
   griffin: { name: 'Griffin',        plural: 'Griffins',    speed: 10.2, accel: 17, hp: 70,  r: 0.85, w: 1, ram: 0, fly: true },
   wolf:    { name: 'Dire Wolf',      plural: 'Dire Wolves', speed: 10.8, accel: 21, hp: 60,  r: 0.7,  w: 0, ram: 16 },
-  wyvern:  { name: 'Wyvern',         plural: 'Wyverns',     speed: 12.0, accel: 14, hp: 160, r: 1.1,  w: 0, ram: 42, fly: true },
+  gargoyle: { name: 'Gargoyle',      plural: 'Gargoyles',   speed: 11.4, accel: 13, hp: 190, r: 1.05, w: 0, ram: 44, fly: true }, // living stone: tough, hits hardest
 };
 // minSpeed: fraction of the creature's top speed needed to ram. Galloping (x1.5 speed) hits harder.
 const RAM = { minSpeed: 0.45, knock: 14, cd: 0.5, stun: 0.5 };
@@ -68,7 +72,7 @@ const RAM = { minSpeed: 0.45, knock: 14, cd: 0.5, stun: 0.5 };
 // share of the mount's top speed; `head` is how square-on the hit must be (1 = dead on); `cd` stops
 // them being dazed again straight after recovering.
 const DAZE = { time: 1.0, minSpeed: 0.55, head: 0.5, cd: 2 };
-const ENEMY_RAM = { chargeR: 12, boost: 1.25, knock: 12, cd: 2.5, pass: 1.1 };
+const ENEMY_RAM = { chargeR: 12, boost: 1.25, knock: 12, cd: 2.5, pass: 1.1, cap: 1 };
 const ENEMY_RIDE_SPEED = 0.92; // enemy riders are slightly slower than the hero on the same beast
 
 // Projectile types
@@ -98,8 +102,14 @@ const ET = {
   orc:    { name: 'Orc Hunters',    one: 'Orc Hunter',    lvl: 2, hp: 110, speed: 5.6, dmg: 14, r: 0.7,  w: 8,  weapon: 'bow',   shot: 'heavy', sdmg: 14, range: 14, cd: [2.4, 3.2], aim: 0.6,  ride: 'boar', rammer: true, ramDmg: 16 },
   mage:   { name: 'Dark Mages',     one: 'Dark Mage',     lvl: 3, hp: 45,  speed: 6.0, dmg: 6,  r: 0.45, w: 3,  weapon: 'staff', shot: 'hex',   sdmg: 14, range: 16, cd: [2.0, 3.0], aim: 0.6,  ride: 'griffin', bomber: true, bomb: { dmg: 16, r: 2.2, fall: 1.1, cd: [2.2, 3.2], orbit: 6 } },
   knight: { name: 'Dark Knights',   one: 'Dark Knight',   lvl: 4, hp: 150, speed: 7.0, dmg: 16, r: 0.6,  w: 4,  weapon: 'crossbow', shot: 'bolt', sdmg: 12, range: 15, cd: [1.5, 2.2], aim: 0.4, ride: 'horse', rammer: true, ramDmg: 14 },
-  wraith: { name: 'Wraiths',        one: 'Wraith',        lvl: 5, hp: 55,  speed: 7.6, dmg: 10, r: 0.5,  w: 3,  weapon: 'staff', shot: 'soul',  sdmg: 10, range: 14, cd: [1.6, 2.4], aim: 0.4,  ride: 'wyvern', ghost: true, hover: 0.35 },
+  wraith: { name: 'Wraiths',        one: 'Wraith',        lvl: 5, hp: 55,  speed: 7.6, dmg: 10, r: 0.5,  w: 3,  weapon: 'staff', shot: 'soul',  sdmg: 10, range: 14, cd: [1.6, 2.4], aim: 0.4,  ride: 'gargoyle', ghost: true, hover: 0.35, saddleShot: true, slow: { t: 0.5, k: 0.65 } },
+  // beast: no rider, no mount; it flies by itself at `hover` and attacks with `breath` (see DRAGON)
+  dragon: { name: 'Dragons',        one: 'Dragon',        lvl: 6, hp: 340, speed: 7.8, dmg: 18, r: 1.5,  w: 2,  weapon: 'none',  shot: null,    sdmg: 0,  range: 14, cd: [3.6, 5.0], aim: 0.9,  beast: true, fly: true, hover: 4.4 },
 };
+// Dragons (final threat level): at most `max` at once. They breathe a line of fire `len` long toward
+// the hero; it lands as `segs` burning patches that stay alight for `burn` seconds and scorch anyone
+// on the ground passing through them (`dmg` every `tick` seconds). `loot`: coins dropped on death.
+const DRAGON = { max: 2, len: 14, segs: 12, spread: 0.45, burn: 5, r: 1.05, dmg: 8, tick: 0.45, loot: 6 };
 const ET_LIST = Object.keys(ET);
 const LV_T = [0, 25, 55, 90, 135, 190];
 // Orc boar riders: from this threat level, keep at least `min` charging at you; slow boars spawn within `spread` radians of your heading
@@ -119,7 +129,7 @@ const WEAPONS = {
   crossbow: { name: 'Heavy Crossbow',  desc: 'Slow to reload. Bolts hit hard and punch through.',     shot: 'heroBolt',  dmg: 52, cd: 0.95, life: 1.1, knock: 9, pierce: 2 },
   staff:    { name: 'Fire Staff',      desc: 'Fireballs burst on impact, scorching everyone nearby.', shot: 'fireball',  dmg: 26, cd: 0.75, life: 1.3, knock: 6, blast: { r: 2.6, dmg: 18 } },
   frost:    { name: 'Frost Staff',     desc: 'Icy bolts that chill hunters, slowing them to half speed for 2 seconds.', shot: 'frostbolt', dmg: 22, cd: 0.6, life: 1.3, knock: 3, chill: 2 },
-  knives:   { name: 'Throwing Knives', desc: 'A fan of three knives. Short range, deadly up close.', shot: 'knife',     dmg: 14, cd: 0.45, life: 0.6, knock: 3, fan: [-0.2, 0, 0.2] },
+  knives:   { name: 'Throwing Knives', desc: 'A pair of spinning knives. Short range.', shot: 'knife',     dmg: 18, cd: 0.45, life: 0.6, knock: 3, fan: [-0.1, 0.1] },
 };
 // Sidearms: melee swing that also cuts arrows and spells out of the air
 const SIDEARMS = {
@@ -175,7 +185,7 @@ const BIOMES = {
 };
 BIOMES.volcanic = { name: 'The Burning Wastes', tip: 'Rivers of lava! Cross where the rock narrows them to a span. One misstep is death.', ground: '#2a2422', sky: 0x4d2a20, hemi: 0.95, sun: 1.5, fogNear: 46, fogFar: 120, map: 'rgba(58, 34, 26, 0.92)' };
 const BIO_KEYS = ['forest', 'desert', 'dark', 'volcanic'];
-const BIO_T1 = 0.46, BIO_T2 = 0.565, BIO_T3 = 0.67, BIO_W = 0.012; // thresholds and blend width
+const BIO_T1 = 0.42, BIO_T2 = 0.525, BIO_T3 = 0.695, BIO_W = 0.012; // thresholds and blend width (Gloomwood band widened)
 // BIO_SCALE: size of the lands (world units per noise cell; bigger = longer rides between them).
 // BIO_START_R: radius around the start that is pushed toward the greenwood.
 const BIO_SCALE = 750, BIO_START_R = 260;
@@ -188,7 +198,9 @@ const BIO_SCALE = 750, BIO_START_R = 260;
 // scale/width/minW: river layout and half-width (noise units); ramp: how fast the land deepens past
 // the shore; gap*: where rock causeways cut the rivers; lake*: size and threshold of lava lakes.
 const LAVA_B = BIO_T3 + 0.006;
-const LAVA = { scale: 30, width: 0.08, minW: 0.035, ramp: 0.03, start: 0.12, gapScale: 13, gap: 0.55, lakeScale: 42, lake: 0.86, lakeStart: 0.35 };
+const LAVA = { scale: 30, width: 0.08, minW: 0.035, ramp: 0.03, start: 0.12, gapScale: 13, gap: 0.66, lakeScale: 42, lake: 0.9, lakeStart: 0.35,
+  // shape detail: `warp` units of meander (at `warpScale`), plus a ragged edge from two finer noises
+  warp: 10, warpScale: 16, rough: 0.05, roughScale: 3.6, fine: 0.018, fineScale: 1.4 };
 
 // Hazards hit the hero and hunters alike.
 // Traps the hunters set in your path (from threat level minLevel): a spiked barricade across the way,
@@ -308,7 +320,7 @@ function weapon(type, wp, glow) {
       const limb = at(boxM(0.07, 0.07, 0.5, wood), 0.06, 0, s * 0.36, wp);
       limb.rotation.y = s * 0.5;
     }
-    at(boxM(0.02, 0.02, 0.88, M('#efe6d2')), -0.08, 0, 0, wp).castShadow = false;
+    at(boxM(0.02, 0.02, 0.88, M('#efe6d2')), -0.11, 0, 0, wp).castShadow = false;
     if (glow) at(boxM(0.05, 0.05, 0.12, GLOW(glow)), 0.15, 0.05, 0, wp);
   } else if (type === 'axe') {
     at(boxM(1.1, 0.08, 0.08, M('#5a3d24')), 0.4, 0, 0, wp);
@@ -322,7 +334,7 @@ function weapon(type, wp, glow) {
     at(boxM(0.06, 0.12, 0.02, M('#d9473a')), 1.4, -0.06, 0, wp);
   } else if (type === 'knife') {
     at(boxM(0.36, 0.04, 0.09, M('#dfe7ee', { metalness: 0.5, roughness: 0.35 })), 0.3, 0, 0, wp);
-    at(boxM(0.04, 0.06, 0.2, M('#c9a227', { metalness: 0.6, roughness: 0.4 })), 0.1, 0, 0, wp);
+    at(boxM(0.04, 0.075, 0.2, M('#c9a227', { metalness: 0.6, roughness: 0.4 })), 0.1, 0, 0, wp);
     at(boxM(0.14, 0.06, 0.06, M('#3b2615')), 0.02, 0, 0, wp);
   } else if (type === 'staff') {
     at(cylM(0.04, 0.04, 1.6, 5, M('#4a2f1d')), 0.05, 0.35, 0, wp);
@@ -383,8 +395,17 @@ function bakeTree(root) {
 }
 
 // Voxel helper: a box of size (w,h,d) at (x,y,z) in parent
+// Every voxel box is grown by a tiny amount (about 1-9mm). Voxel models stack many boxes, and where two
+// faces landed on exactly the same plane they z-fought (flickered). Smaller boxes (details) grow more,
+// so they sit just proud of the bigger part they're on, plus a little cycling jitter so equal-sized
+// neighbours differ too. Coinciding faces then always sit a fraction of a millimetre apart.
+// VXJ: the jitter cycle, chosen so every hero, hunter and creature model checks out clean
+// (run epic.checkFlicker() in the console after changing a model).
+let vxN = 0;
+const VXJ = { mul: 7, mod: 13, step: 0.00035 };
 function vx(parent, w, h, d, col, x, y, z, shadow = true) {
-  const m = at(boxM(w, h, d, typeof col === 'string' ? M(col) : col), x, y, z, parent);
+  const e = 0.001 + 0.004 * (1 - clamp(Math.max(w, h, d) / 1.2, 0, 1)) + ((vxN++ * VXJ.mul) % VXJ.mod) * VXJ.step;
+  const m = at(boxM(w + e, h + e, d + e, typeof col === 'string' ? M(col) : col), x, y, z, parent);
   if (!shadow) m.castShadow = false;
   return m;
 }
@@ -428,29 +449,29 @@ function humanoid(o) {
     if (o.eyes) vx(head, 0.04, 0.06, 0.07, GLOW(o.eyes), 0.18, 0.04, s * 0.09, false);
     else {
       vx(head, 0.03, 0.06, 0.08, '#f4f0e6', 0.18, 0.04, s * 0.09, false);
-      vx(head, 0.035, 0.06, 0.04, o.pupil || '#2a2a33', 0.185, 0.04, s * 0.1, false);
+      vx(head, 0.035, 0.05, 0.04, o.pupil || '#2a2a33', 0.185, 0.04, s * 0.1, false); // shorter than the white: no shared faces
     }
     vx(head, 0.03, 0.03, 0.1, o.brow || shade(o.hair || o.head, -0.3), 0.185, 0.1, s * 0.09, false); // brow
   }
   if (o.hair && o.style !== 'bald') {
     vx(head, 0.4, 0.1, 0.4, o.hair, -0.01, 0.2, 0);
     vx(head, 0.1, 0.3, 0.4, o.hair, -0.17, 0.05, 0);
-    for (const s of [-1, 1]) vx(head, 0.24, 0.14, 0.06, o.hair, -0.06, 0.12, s * 0.19, false);
+    for (const s of [-1, 1]) vx(head, 0.24, 0.14, 0.06, o.hair, -0.07, 0.12, s * 0.19, false); // ends past the head's back face
     vx(head, 0.08, 0.06, 0.3, shade(o.hair, 0.12), 0.17, 0.17, 0.02, false); // fringe
     if (o.style === 'long') {
       vx(head, 0.12, 0.42, 0.42, o.hair, -0.19, -0.16, 0);                 // falls to the shoulders
-      for (const s of [-1, 1]) vx(head, 0.16, 0.3, 0.06, o.hair, -0.1, -0.08, s * 0.2, false);
+      for (const s of [-1, 1]) vx(head, 0.16, 0.3, 0.06, o.hair, -0.11, -0.08, s * 0.2, false);
     } else if (o.style === 'ponytail') {
-      vx(head, 0.1, 0.1, 0.12, shade(o.hair, -0.2), -0.23, 0.08, 0, false);  // tie
-      vx(head, 0.1, 0.36, 0.12, o.hair, -0.27, -0.14, 0);
-      vx(head, 0.08, 0.1, 0.1, shade(o.hair, 0.1), -0.27, -0.36, 0, false);
+      vx(head, 0.1, 0.1, 0.13, shade(o.hair, -0.2), -0.23, 0.08, 0, false);  // tie
+      vx(head, 0.1, 0.36, 0.12, o.hair, -0.275, -0.14, 0);
+      vx(head, 0.1, 0.1, 0.1, shade(o.hair, 0.1), -0.27, -0.36, 0, false); // (0.1 deep: a 0.08 tip ended exactly on the cloak's back face)
     }
   }
   if (o.beard) {
     const bc = o.hair || '#4a3a2a';
     vx(head, 0.08, 0.16, 0.34, bc, 0.17, -0.12, 0, false);
-    vx(head, 0.08, 0.08, 0.16, bc, 0.17, -0.24, 0, false);
-    vx(head, 0.03, 0.04, 0.16, shade(bc, -0.2), 0.2, -0.06, 0, false); // moustache
+    vx(head, 0.08, 0.09, 0.16, bc, 0.17, -0.255, 0, false);
+    vx(head, 0.03, 0.04, 0.16, shade(bc, -0.2), 0.2, -0.055, 0, false); // moustache
   }
   // arms with sleeves, cuffs and hands
   const sleeve = o.arm || o.body;
@@ -565,6 +586,28 @@ function ears(rig, x, y, z, w, h, col, tilt = 0.2) {
   }
 }
 
+// Ghost look for Ava's invisibility: k = 0 (normal) .. 1 (pale and see-through). Works on any rig:
+// the first time, its materials are cloned (mounts share materials) and their colours remembered.
+const GHOST = { opacity: 0.22, pale: new THREE.Color('#dfe8f5'), wash: 0.5 };
+function ghostify(rig, k) {
+  rig.ghost = k;
+  rig.g.traverse((o) => {
+    if (!o.material) return;
+    if (!o.userData.ghostMats) {
+      o.material = Array.isArray(o.material) ? o.material.map((mt) => mt.clone()) : o.material.clone();
+      o.userData.ghostMats = [].concat(o.material).map((mt) => ({ color: mt.color ? mt.color.clone() : null, emissive: mt.emissive ? mt.emissive.clone().multiplyScalar(mt.emissiveIntensity ?? 1) : null, opacity: mt.opacity }));
+    }
+    [].concat(o.material).forEach((mt, i) => {
+      const og = o.userData.ghostMats[i];
+      if (mt.color && og.color) mt.color.copy(og.color).multiplyScalar(1 - GHOST.wash * k);          // washed out...
+      if (mt.emissive && og.emissive) { mt.emissive.copy(og.emissive).lerp(GHOST.pale, GHOST.wash * k); mt.emissiveIntensity = 1; } // ...and pale
+      mt.opacity = og.opacity * (1 - (1 - GHOST.opacity) * k);
+      mt.transparent = k > 0 || og.opacity < 1;
+      mt.depthWrite = k < 0.5;
+    });
+  });
+}
+
 // Signature headgear for each character
 function heroExtra(r, lk) {
   const h = r.head;
@@ -574,28 +617,33 @@ function heroExtra(r, lk) {
     vx(f, 0.06, 0.12, 0.05, '#f2ead2', 0, 0.3, 0, false);
   } else if (lk.extra === 'knighthelm') {
     const steel = M('#b8c2ca', { metalness: 0.6, roughness: 0.35 });
-    vx(h, 0.42, 0.18, 0.42, steel, -0.01, 0.19, 0);
+    vx(h, 0.46, 0.18, 0.46, steel, -0.01, 0.19, 0);
     vx(h, 0.05, 0.22, 0.05, steel, 0.2, 0.04, 0, false);                // nose guard
-    for (const s of [-1, 1]) vx(h, 0.2, 0.22, 0.04, steel, 0.02, 0.02, s * 0.2, false); // cheek guards
+    for (const s of [-1, 1]) vx(h, 0.2, 0.22, 0.04, steel, 0.02, 0.02, s * 0.215, false); // cheek guards (outside the hair)
     vx(h, 0.1, 0.1, 0.1, '#c9a227', -0.02, 0.32, 0, false);             // crest mount
     vx(h, 0.36, 0.12, 0.08, '#c0302a', -0.12, 0.4, 0, false);           // red plume
     vx(h, 0.16, 0.1, 0.07, '#e0473a', -0.32, 0.34, 0, false);
   } else if (lk.extra === 'mask') {
-    vx(h, 0.06, 0.15, 0.39, '#2a2a30', 0.17, -0.09, 0, false);          // face cloth
-    vx(h, 0.44, 0.08, 0.44, '#2b3a5a', -0.01, 0.17, 0, false);         // headband
+    // domino mask round the eyes (built in strips around them, so nothing overlaps the eyes)
+    const mk = '#2a2a30';
+    vx(h, 0.05, 0.03, 0.38, mk, 0.172, -0.005, 0, false);                  // under the eyes
+    vx(h, 0.05, 0.08, 0.1, mk, 0.172, 0.04, 0, false);                     // bridge between them
+    for (const s of [-1, 1]) vx(h, 0.05, 0.09, 0.06, mk, 0.172, 0.045, s * 0.16, false); // sides
+    vx(h, 0.47, 0.08, 0.47, '#2b3a5a', -0.01, 0.17, 0, false);         // headband (wider than the hair, no z-fighting)
     vx(h, 0.1, 0.06, 0.2, '#2b3a5a', -0.24, 0.12, 0.05, false);        // tails
   } else if (lk.extra === 'headband') {
-    vx(h, 0.44, 0.08, 0.44, '#e0473a', -0.01, 0.13, 0, false);
+    vx(h, 0.47, 0.08, 0.47, '#e0473a', -0.01, 0.13, 0, false); // wider than the hair (0.44) so faces don't z-fight
     vx(h, 0.08, 0.06, 0.06, '#e0473a', -0.26, 0.1, 0.06, false);       // tails streaming back
-    vx(h, 0.14, 0.05, 0.05, '#e0473a', -0.36, 0.06, 0.1, false);
+    vx(h, 0.14, 0.05, 0.05, '#e0473a', -0.365, 0.06, 0.1, false);
   } else if (lk.extra === 'circlet') {
     vx(h, 0.43, 0.05, 0.43, '#dfe7ee', -0.01, 0.15, 0, false);
     at(boxM(0.07, 0.1, 0.07, GLOW('#9fe0ff')), 0.21, 0.17, 0, h);      // ice gem
-    for (const s of [-1, 1]) at(boxM(0.04, 0.06, 0.04, GLOW('#cdeeff')), 0.16, 0.18, s * 0.13, h);
+    for (const s of [-1, 1]) at(boxM(0.04, 0.06, 0.04, GLOW('#cdeeff')), 0.175, 0.18, s * 0.13, h);
   }
 }
 
 function makeModel(type, look) {
+  vxN = 0; // same box offsets every time a model is built
   let r;
   switch (type) {
     case 'hero': {
@@ -616,7 +664,8 @@ function makeModel(type, look) {
         vx(quiver, 0.16, 0.6, 0.16, '#6b3d1c', 0, 0, 0);
         vx(quiver, 0.18, 0.06, 0.18, '#c9a227', 0, 0.2, 0, false);
         const fl = lk.weapon === 'bow' ? ['#f2ead2', '#d9473a', '#f2ead2'] : ['#2b2d36', '#7fd0ff', '#2b2d36'];
-        for (const [fx, fz, c] of [[0.03, 0.03, fl[0]], [-0.03, -0.02, fl[1]], [0.0, -0.05, fl[2]]]) vx(quiver, 0.04, 0.16, 0.04, c, fx, 0.36, fz, false);
+        // fletchings: spaced apart and at different heights, so no two faces share a plane (that flickers)
+        for (const [fx, fz, c, fh] of [[0.035, 0.035, fl[0], 0.16], [-0.035, -0.01, fl[1], 0.13], [0.005, -0.05, fl[2], 0.19]]) vx(quiver, 0.04, fh, 0.04, c, fx, 0.3 + fh / 2, fz, false);
       } else if (lk.weapon === 'knives') {
         // bandolier of knives across the chest
         vx(r.root, 0.44, 0.08, 0.08, '#3b2615', 0.02, 1.02, 0.1, false).rotation.x = 0.7;
@@ -819,30 +868,102 @@ function makeModel(type, look) {
       plainEyes(r, 0.25, 0.1, 0.17, 0.07);
       break;
     }
-    case 'wyvern': {
-      r = quad({ len: 2.2, legH: 0.6, bodyH: 0.75, width: 0.75, body: '#7a1f1f', legs: '#5a1414', belly: '#c98a4a', chest: '#6a1a1a', feet: '#1a1010', head: '#8a2a22', snout: '#6a1a1a', headL: 0.85, headH: 0.42, headW: 0.42, neck: 0.4, headUp: 0.5, tailL: 1.8, tailSeg: 4, tailT: 1.4, tailDroop: 0.2, claws: true });
+    case 'dragon': {
+      // no saddle: a great horned dragon, bigger than any mount, with a glowing furnace of a mouth
+      r = quad({ len: 2.6, legH: 0.6, bodyH: 0.9, width: 0.95, body: '#2c2838', legs: '#221e2c', belly: '#c99a3c', chest: '#3a3448', feet: '#14121a', head: '#3a3448', snout: '#2c2838', headL: 1.05, headH: 0.5, headW: 0.5, neck: 0.55, headUp: 0.55, tailL: 2.4, tailSeg: 5, tailT: 1.6, tailDroop: 0.25, claws: true });
+      r.root.scale.setScalar(1.35);
       for (const s of [-1, 1]) {
-        const h = at(new THREE.Group(), -0.12, 0.2, s * 0.14, r.head);
-        h.rotation.z = 0.9;
-        vx(h, 0.08, 0.2, 0.08, '#2a1a12', 0, 0.1, 0);
-        vx(h, 0.06, 0.16, 0.06, '#e8dcc0', -0.03, 0.26, 0, false);
-        vx(r.head, 0.05, 0.05, 0.05, '#e8dcc0', 0.75, -0.18, s * 0.12, false); // fangs
+        const h = at(new THREE.Group(), -0.15, 0.24, s * 0.17, r.head);
+        h.rotation.z = 1.0; h.rotation.x = s * -0.3;
+        vx(h, 0.1, 0.26, 0.1, '#d8ccb0', 0, 0.12, 0);
+        vx(h, 0.07, 0.22, 0.07, '#e8dcc0', -0.04, 0.34, 0, false);
+        vx(r.head, 0.06, 0.08, 0.06, '#e8dcc0', 0.92, -0.2, s * 0.14, false); // fangs
       }
-      vx(r.head, 0.5, 0.06, 0.3, '#5a1414', 0.4, -0.2, 0, false); // jaw line
-      // spines along the back and tail, belly plates
-      for (let i = 0; i < 8; i++) vx(r.root, 0.12, 0.18 - (i % 2) * 0.06, 0.08, '#2a1a12', 0.9 - i * 0.26, r.seat + 0.08, 0, false);
-      for (let i = 0; i < 4; i++) vx(r.tail, 0.1, 0.14, 0.06, '#2a1a12', -0.2 - i * 0.42, 0.08, 0, false);
-      const tip = at(new THREE.Group(), -1.8, -0.1, 0, r.tail);
-      vx(tip, 0.24, 0.06, 0.3, '#2a1a12', 0, 0, 0); // spade
-      for (let i = 0; i < 4; i++) vx(r.root, 0.3, 0.04, 0.6, '#d8a060', 0.6 - i * 0.4, r.seat - 0.75 + 0.02, 0, false); // belly plates (seat - bodyH = leg height)
-      saddle(r, 0.6, 0.75, '#2a1a12', '#1a1a20', '#b3202a');
-      addWings(r, 0.3, r.seat - 0.1, 2.3, 1.1, '#4a1010', true);
-      eyes(r, 0.35, 0.08, 0.17, '#ffd23a', 0.07);
+      vx(r.head, 0.6, 0.08, 0.36, '#221e2c', 0.45, -0.24, 0, false); // jaw
+      r.orb = at(boxM(0.14, 0.1, 0.22, GLOW('#ff8a2a')), 1.02, -0.14, 0, r.head); // fire in the jaws
+      for (let i = 0; i < 10; i++) vx(r.root, 0.14, 0.24 - (i % 2) * 0.08, 0.1, '#c99a3c', 1.05 - i * 0.24, 1.55, 0, false); // back spines
+      for (let i = 0; i < 5; i++) vx(r.tail, 0.12, 0.16, 0.08, '#c99a3c', -0.2 - i * 0.46, 0.1, 0, false);
+      const tip = at(new THREE.Group(), -2.4, -0.1, 0, r.tail);
+      vx(tip, 0.3, 0.08, 0.4, '#c99a3c', 0, 0, 0);
+      for (let i = 0; i < 5; i++) vx(r.root, 0.32, 0.05, 0.72, '#d8a84a', 0.8 - i * 0.4, 0.62, 0, false); // belly plates
+      addWings(r, 0.35, 1.45, 3.4, 1.5, '#4a2a3a', true);
+      eyes(r, 0.42, 0.1, 0.2, '#ff8a2a', 0.08);
+      r.barY = 3.4;
+      break;
+    }
+    case 'gargoyle': {
+      // a crouching beast of living stone: heavy brow, curled horns, stubby tail, stone bat wings
+      const stone = '#7c7a82', dark = '#5e5c66', light = '#9a98a0';
+      r = quad({ len: 1.9, legH: 0.55, bodyH: 0.8, width: 0.85, body: stone, legs: dark, belly: light, chest: shade(stone, -0.08), feet: '#3e3c44', head: stone, snout: dark, headL: 0.7, headH: 0.5, headW: 0.52, neck: 0.3, headUp: 0.25, tailL: 1.1, tailSeg: 3, tailT: 1.3, tailDroop: 0.35, claws: true });
+      vx(r.head, 0.16, 0.1, 0.56, dark, 0.22, 0.2, 0, false);                 // heavy brow
+      for (const s of [-1, 1]) {
+        const h = at(new THREE.Group(), -0.05, 0.24, s * 0.2, r.head);
+        h.rotation.x = s * -0.6;
+        vx(h, 0.1, 0.22, 0.1, '#4a4852', 0, 0.1, 0);
+        vx(h, 0.08, 0.08, 0.16, '#4a4852', -0.04, 0.22, s * 0.06, false);   // curl
+        vx(r.head, 0.05, 0.08, 0.05, '#e8e4dc', 0.6, -0.2, s * 0.12, false); // tusks
+      }
+      for (let i = 0; i < 5; i++) vx(r.root, 0.14, 0.08, 0.5, i % 2 ? dark : light, 0.7 - i * 0.34, r.seat + 0.02, 0, false); // cracked stone plates
+      for (let i = 0; i < 3; i++) vx(r.root, 0.06, 0.06, 0.06, GLOW('#7fe3ff'), 0.5 - i * 0.5, r.seat - 0.3, (i % 2 ? 1 : -1) * 0.44, false); // glowing cracks
+      saddle(r, 0.55, 0.7, '#2a2a32', '#1a1a20', '#4fb6c8');
+      addWings(r, 0.25, r.seat - 0.05, 2.0, 1.0, '#64626c', true);
+      eyes(r, 0.33, 0.1, 0.16, '#7fe3ff', 0.08);
       break;
     }
   }
   bakeTree(r.g);
+  deZFight(r.g);
   return r;
+}
+
+// Final safety net against flicker: after a model is built, find box faces that still lie in the same
+// plane as an overlapping face of a different colour, and push the smaller one out by under a
+// millimetre so the two never tie in the depth buffer. Faces are bucketed by plane, so it's quick.
+function deZFight(root) {
+  root.updateMatrixWorld(true);
+  const buckets = new Map(), _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3();
+  const quads = [];
+  root.traverse((o) => {
+    if (!o.isMesh || o.isInstancedMesh) return;
+    const g = o.geometry, pos = g.attributes.position, idx = g.index, col = g.attributes.color;
+    const n = idx ? idx.count : pos.count;
+    if (n % 6) return;
+    for (let t = 0; t < n; t += 6) {
+      const ids = [...new Set([0, 1, 2, 3, 4, 5].map((k) => (idx ? idx.getX(t + k) : t + k)))];
+      if (ids.length !== 4) continue;
+      const w = ids.map((i) => new THREE.Vector3(pos.getX(i), pos.getY(i), pos.getZ(i)).applyMatrix4(o.matrixWorld));
+      _a.subVectors(w[1], w[0]); _b.subVectors(w[2], w[0]);
+      const nrm = _c.crossVectors(_a, _b).normalize().clone();
+      if (Math.abs(nrm.x) < 0.999 && Math.abs(nrm.y) < 0.999 && Math.abs(nrm.z) < 0.999) continue; // axis-aligned faces only
+      const ax = Math.abs(nrm.x) > 0.9 ? ['y', 'z'] : Math.abs(nrm.y) > 0.9 ? ['x', 'z'] : ['x', 'y'];
+      const box = [Math.min(...w.map((p) => p[ax[0]])), Math.max(...w.map((p) => p[ax[0]])), Math.min(...w.map((p) => p[ax[1]])), Math.max(...w.map((p) => p[ax[1]]))];
+      const q = { o, ids, nrm, d: nrm.dot(w[0]), box, area: (box[1] - box[0]) * (box[3] - box[2]), c: col ? col.getX(ids[0]) + ',' + col.getY(ids[0]) + ',' + col.getZ(ids[0]) : o.material.uuid };
+      quads.push(q);
+      const key = Math.round(nrm.x) + ',' + Math.round(nrm.y) + ',' + Math.round(nrm.z) + '|' + Math.round(q.d / 0.0005);
+      if (!buckets.has(key)) buckets.set(key, []);
+      buckets.get(key).push(q);
+    }
+  });
+  const moved = new Set();
+  for (const q of quads) {
+    const k0 = Math.round(q.nrm.x) + ',' + Math.round(q.nrm.y) + ',' + Math.round(q.nrm.z) + '|';
+    const kd = Math.round(q.d / 0.0005);
+    for (const dk of [-1, 0, 1]) for (const r of buckets.get(k0 + (kd + dk)) || []) {
+      if (r === q || r.c === q.c || Math.abs(r.d - q.d) > 0.00025 || moved.has(q) || moved.has(r)) continue;
+      const ox = Math.min(q.box[1], r.box[1]) - Math.max(q.box[0], r.box[0]), oy = Math.min(q.box[3], r.box[3]) - Math.max(q.box[2], r.box[2]);
+      if (ox <= 0.004 || oy <= 0.004) continue;
+      const s = q.area <= r.area ? q : r; // the detail sits on top
+      // baked meshes own their geometry; plain ones share cached geometry, so copy before editing
+      if (!s.o.geometry.attributes.color && !s.o.userData.ownGeo) { s.o.geometry = s.o.geometry.clone(); s.o.userData.ownGeo = true; }
+      const pos = s.o.geometry.attributes.position;
+      const inv = new THREE.Matrix3().getNormalMatrix(s.o.matrixWorld).invert();
+      const ln = s.nrm.clone().applyMatrix3(inv).normalize().multiplyScalar(0.0008);
+      for (const i of s.ids) pos.setXYZ(i, pos.getX(i) + ln.x, pos.getY(i) + ln.y, pos.getZ(i) + ln.z);
+      pos.needsUpdate = true;
+      s.d += 0.0008;
+      moved.add(s);
+    }
+  }
 }
 
 function animRig(rig, phase, moving, t) {
@@ -914,6 +1035,10 @@ function lavaF(x, z) {
   const b = biomeB(x, z);
   if (b < LAVA_B) return -1;
   const depth = clamp((b - LAVA_B) / LAVA.ramp, 0, 1), S = LAVA.scale;
+  // warp the coordinates so the big shapes meander instead of following smooth, straight-ish curves
+  const ws = LAVA.warpScale, x0 = x, z0 = z;
+  x += (vnoise(x0 / ws + 5.1, z0 / ws - 2.3) - 0.5) * 2 * LAVA.warp;
+  z += (vnoise(x0 / ws - 41.7, z0 / ws + 13.9) - 0.5) * 2 * LAVA.warp;
   const n = 0.65 * vnoise(x / S + 211.3, z / S - 87.1) + 0.35 * vnoise(x / (S * 0.45) - 19.7, z / (S * 0.45) + 143.2);
   // min() of signed fields = their overlap, so rivers end in clean, full-width edges rather than tapering
   const band = LAVA.minW + (LAVA.width - LAVA.minW) * depth - Math.abs(n - 0.5);
@@ -922,7 +1047,10 @@ function lavaF(x, z) {
   const dw = depth + (vnoise(x / 11 - 33.3, z / 11 + 71.9) - 0.5) * 0.5;
   const river = Math.min(band, gap, (dw - LAVA.start) * 0.4);
   const lake = Math.min((vnoise(x / LAVA.lakeScale - 301.1, z / LAVA.lakeScale + 77.7) - (LAVA.lake - 0.1 * depth)) * 0.6, (dw - LAVA.lakeStart) * 0.4);
-  return Math.max(river, lake);
+  // ragged shoreline: small bays and points along every edge
+  const rs = LAVA.roughScale, fs = LAVA.fineScale;
+  const rough = (vnoise(x0 / rs + 71.3, z0 / rs - 18.4) - 0.5) * LAVA.rough + (vnoise(x0 / fs - 9.7, z0 / fs + 33.1) - 0.5) * LAVA.fine;
+  return Math.max(river, lake) + rough;
 }
 // Is this spot molten lava? Exactly where it's drawn (judged at a unit's centre)
 function lavaAt(x, z) { return lavaF(x, z) > 0; }
@@ -1698,7 +1826,7 @@ function newPlayer() {
   rig.g.traverse((o) => { if (o.material) o.material = Array.isArray(o.material) ? o.material.map((m) => m.clone()) : o.material.clone(); });
   scene.add(rig.g);
   const C = CHAR();
-  return { x: 0, z: 0, vx: 0, vz: 0, face: -Math.PI / 2, hp: C.hp, maxhp: C.hp, abilCd: 0, abilT: 0, lastX: 0, lastZ: 0, noAbilT: 0, invisMsgT: 0, stormTick: 0, alpha: 1, mount: null, atkCd: 0, swing: 0, swingDir: 0, aimT: 0, aimDir: 0, dashCd: 0, dashT: 0, inv: 0, phase: 0, y: 0, noAtkT: 0, webT: 0, webImm: 0, stunT: 0, tornCd: 0, knockT: 0, spikeT: 0, trapMsgT: 0, holdBy: '', rig };
+  return { x: 0, z: 0, vx: 0, vz: 0, face: -Math.PI / 2, hp: C.hp, maxhp: C.hp, abilCd: 0, abilT: 0, lastX: 0, lastZ: 0, noAbilT: 0, invisMsgT: 0, stormTick: 0, ghost: 0, lastMountRig: null, mount: null, atkCd: 0, swing: 0, swingDir: 0, aimT: 0, aimDir: 0, dashCd: 0, dashT: 0, inv: 0, phase: 0, y: 0, noAtkT: 0, webT: 0, webImm: 0, stunT: 0, tornCd: 0, knockT: 0, spikeT: 0, trapMsgT: 0, holdBy: '', rig };
 }
 
 function clearWorld() {
@@ -1708,6 +1836,8 @@ function clearWorld() {
   buildQ.length = 0;
   lastChunkKey = '';
   barricades.length = 0; trapT = 8;
+  for (const f of firewalls) scene.remove(f.g);
+  firewalls.length = 0;
   for (const list of [mounts, enemies, projs, pickups, twisters, snares, bombs]) {
     for (const e of list) { scene.remove(e.rig ? e.rig.g : e.g); if (e.bar) scene.remove(e.bar.g); }
     list.length = 0;
@@ -1725,7 +1855,19 @@ function unitR(u) {
   if (u.mount) return MT[u.mount.type].r;
   return u === player ? FOOT.r : ET[u.type].r;
 }
-function flying(u) { return !!(u.mount && MT[u.mount.type].fly); }
+// Heavy creatures can't wheel round on the spot: bend the wanted velocity (wx, wz) at most
+// `turn` radians/second away from the current heading. Nearly stopped, they can pivot ~3.5x faster.
+function limitTurn(u, wx, wz, turn, top, dt) {
+  const sp = hyp(u.vx, u.vz), wl = hyp(wx, wz);
+  if (!turn || sp < 2 || wl < 0.01) return [wx, wz]; // nearly stopped: turns freely
+  const cur = Math.atan2(u.vz, u.vx), want = Math.atan2(wz, wx);
+  const max = turn * dt * (1 + 2.5 * clamp(1 - sp / top, 0, 1));
+  const d = angDiff(cur, want);
+  if (Math.abs(d) <= max) return [wx, wz];
+  const a = cur + Math.sign(d) * max;
+  return [Math.cos(a) * wl, Math.sin(a) * wl];
+}
+function flying(u) { return !!(u.mount && MT[u.mount.type].fly && !u.landed) || (u !== player && !!(ET[u.type] && ET[u.type].fly)); }
 const playerR = () => unitR(player);
 
 // ======================================================================
@@ -1931,6 +2073,7 @@ function toggleMount() {
 
 function mountUp(u, m) {
   u.mount = m;
+  u.landed = false;
   m.rider = u;
   u.x = m.x; u.z = m.z;
   u.face = m.face;
@@ -1952,7 +2095,7 @@ function mountTip(type) {
     boar: 'Tough as stone. Smash through trees and ram hunters hard!',
     griffin: 'Soar over forests, rocks, water and Gloom Maws! (Too light to ram.)',
     wolf: 'A stolen dire wolf. Quick and nimble, with a light ram.',
-    wyvern: 'A stolen wyvern! Fastest in the sky, and swoops to ram anything.',
+    gargoyle: 'A stolen gargoyle! Living stone that flies, and rams harder than anything.',
   }[type] + ' (Dismount to shoot.)';
 }
 
@@ -2053,7 +2196,7 @@ function updateBar(e) {
   const b = e.bar;
   if (!b) return;
   const T = ET[e.type], m = e.mount, sc = e.rig.root.scale.x || 1;
-  const top = m ? m.y + m.rig.seat + 1.75 * sc : e.y + 1.85 * sc;
+  const top = m ? m.y + m.rig.seat + 1.75 * sc : e.y + (e.rig.barY || 1.85 * sc);
   b.g.position.set(e.x, top + 0.35, e.z);
   b.g.quaternion.copy(camera.quaternion);
   setFill(b.hp, e.hp / T.hp, true);
@@ -2073,6 +2216,7 @@ function damageEnemy(e, dmg, dir, knock) {
   if (e.hp <= 0) {
     kills++;
     if (e.ice) thaw(e);
+    if (T.beast) { for (let i = 0; i < DRAGON.loot; i++) addPickup('coin', e.x + rand(-2, 2), e.z + rand(-2, 2)); addPickup('potion', e.x, e.z); sfx('roar', { d: dP(e.x, e.z), vol: 0.7 }); }
     sfx('kill', { d: dP(e.x, e.z) });
     burst(e.x, 0.8 + e.y, e.z, T.ghost ? '#9fe3e0' : '#5a3a2a', 18, 6, 0.24);
     if (Math.random() < 0.45) addPickup('coin', e.x, e.z);
@@ -2204,6 +2348,8 @@ function updateProjs(dt) {
     } else if (hyp(p.x - pr.x, p.z - pr.z) < playerR() + (S.size || 0.15)) {
       burst(pr.x, pr.y, pr.z, S.color, 10, 4);
       removeEntity(projs, pr);
+      // wraith magic saps your strength: slowed for a moment
+      if (pr.slow && p.inv <= 0) { p.slowT = pr.slow.t; p.slowK = pr.slow.k; }
       hurtPlayer(pr.dmg, pr.by);
     }
   }
@@ -2229,13 +2375,22 @@ function updatePlayer(dt) {
   let acc = S.accel * (has ? 1 : 0.55);
   if (m && p.dashT > 0) { maxs *= 1.5; acc *= 2; }
   if (abilOn('haste')) { maxs *= ABILITIES.haste.speed; acc *= ABILITIES.haste.speed; }
+  p.slowT = (p.slowT || 0) - dt;
+  if (p.slowT > 0) {
+    maxs *= p.slowK;
+    if (Math.random() < dt * 25) burst(p.x + rand(-0.4, 0.4), 0.3 + Math.random() * 1.3 + p.y, p.z + rand(-0.4, 0.4), '#bff7f4', 1, 0.4, 0.1, 0.4, 0.4);
+  }
   p.bogT = (p.bogT || 0) - dt;
   if (p.bogT > 0) maxs *= p.bogSlow;          // ploughing through what the boar just smashed
   if (!m && p.dashT > 0) acc = 0; // committed dash
   if (p.webT > 0) maxs *= HAZ.web.slow;      // stuck in a web
   if (p.stunT > 0) acc *= 0.12;              // flung by a dust devil
   if (p.knockT > 0) acc *= 0.15;             // bowled over by a ram
-  let dvx = ix * maxs - p.vx, dvz = iz * maxs - p.vz;
+  let [wvx, wvz] = [ix * maxs, iz * maxs];
+  // riding: pressing against the way the creature is moving reins it in (brakes) instead of wheeling round
+  if (m && has && hyp(p.vx, p.vz) > 1.5 && Math.abs(angDiff(Math.atan2(p.vz, p.vx), Math.atan2(iz, ix))) > REIN.angle) { wvx = 0; wvz = 0; acc = S.accel * REIN.brake; }
+  else if (m && S.turn) [wvx, wvz] = limitTurn(p, wvx, wvz, S.turn, S.speed, dt);
+  let dvx = wvx - p.vx, dvz = wvz - p.vz;
   const dl = hyp(dvx, dvz), step = acc * dt;
   if (dl > step) { dvx *= step / dl; dvz *= step / dl; }
   p.vx += dvx; p.vz += dvz;
@@ -2289,19 +2444,52 @@ function updateMounts(dt) {
 // ======================================================================
 // Update: enemies
 // ======================================================================
+// Quietly remove one hunter to make room for a type that isn't in the hunt yet: the farthest one out of
+// sight (over RETIRE.minD away), from the most numerous type, lowest tier first. Never a dragon.
+const RETIRE = { minD: 32 };
+function retireOne() {
+  const p = player, count = {};
+  for (const e of enemies) count[e.type] = (count[e.type] || 0) + 1;
+  let best = null, bestScore = -1;
+  for (const e of enemies) {
+    const T = ET[e.type], d = hyp(e.x - p.x, e.z - p.z);
+    if (T.beast || d < RETIRE.minD || e.hp < T.hp) continue; // keep ones you're fighting (hurt) and anything on screen
+    const score = count[e.type] * 1000 + (10 - T.lvl) * 100 + d;
+    if (score > bestScore) { bestScore = score; best = e; }
+  }
+  if (!best) return false;
+  if (best.mount) removeEntity(mounts, best.mount);
+  else if (best.ownMount && mounts.includes(best.ownMount) && !best.ownMount.rider) removeEntity(mounts, best.ownMount);
+  removeEntity(enemies, best);
+  return true;
+}
+
 function spawnEnemies(dt) {
   const maxE = Math.floor(2 + level * 2.5);
   spawnT -= dt;
-  if (spawnT > 0 || enemies.length >= maxE) return;
-  spawnT = Math.max(0.6, 2.8 - level * 0.35);
+  const needDragon = level >= ET.dragon.lvl && !enemies.some((e) => e.type === 'dragon');
   const types = ET_LIST.filter((k) => ET[k].lvl <= level);
+  // Every unlocked hunter type gets a turn: the newest type with nobody in the hunt is next in line
+  const missing = types.filter((k) => !ET[k].beast && !enemies.some((e) => e.type === k)).sort((a, b) => ET[b].lvl - ET[a].lvl)[0];
+  if (spawnT > 0) return;
+  if (enemies.length >= maxE && !needDragon) {
+    // Full house: if a type is missing, the farthest off-screen hunter of the most common low tier
+    // drops out to make room; if they're all close by, the newcomer squeezes in (up to 2 over the
+    // limit). Otherwise wait for a slot.
+    if (!missing || (!retireOne() && enemies.length >= maxE + 2)) return;
+  }
+  spawnT = Math.max(0.6, 2.8 - level * 0.35);
   // Keep orc boar riders in the hunt: if none is chasing, the next hunter is one
   const orcs = enemies.filter((e) => e.type === 'orc' && e.mount).length;
-  const type = level >= ORC_HUNT.minLevel && orcs < ORC_HUNT.min ? 'orc'
+  const dragons = enemies.filter((e) => e.type === 'dragon').length;
+  const type = level >= ET.dragon.lvl && dragons < 1 ? 'dragon' // the final threat level always has a dragon on the wing
+    : level >= ORC_HUNT.minLevel && orcs < ORC_HUNT.min ? 'orc'
+    : missing ? missing
     : pickWeighted(types, (k) => ET[k].w * (ET[k].lvl === level && level > 1 ? 1.8 : 1));
+  if (ET[type].beast && enemies.filter((e) => e.type === type).length >= DRAGON.max) return;
   const T = ET[type];
   const ride = T.ride;
-  const r = MT[ride].r;
+  const r = T.beast ? T.r : MT[ride].r;
   // Slow mounts spawn in your path so they can actually cut you off
   // ...and while you're on the run, most hunters spawn up ahead to cut you off
   const pv = hyp(player.vx || 0, player.vz || 0);
@@ -2310,11 +2498,17 @@ function spawnEnemies(dt) {
   for (let i = 0; i < 10; i++) {
     const a = ahead !== null ? ahead + rand(-spread, spread) : Math.random() * TAU, d = rand(46, 54);
     const x = player.x + Math.cos(a) * d, z = player.z + Math.sin(a) * d;
-    const airborne = MT[ride].fly;
+    const airborne = T.beast ? T.fly : MT[ride].fly;
     if (!airborne && (nearObs(x, z).some((o) => hyp(o.x - x, o.z - z) < o.r + r + 0.3) || inWater(x, z) || nearMaw(x, z, r + 2) || lavaAt(x, z))) continue;
     const rig = makeModel(type);
     scene.add(rig.g);
     const e = { type, x, z, vx: 0, vz: 0, face: a + Math.PI, hp: T.hp, mount: null, ownMount: null, atkCd: 0.5, aimT: 0, castCd: rand(0.8, 2), strafe: Math.random() < 0.5 ? -1 : 1, phase: 0, hitT: 0, y: T.hover || 0, remountCd: 0, ramCd: 0, chargeCd: 0, passT: 0, webT: 0, webImm: 0, stunT: 0, tornCd: 0, rig };
+    if (T.beast) {
+      e.y = T.hover; e.castCd = rand(1.5, 2.5);
+      enemies.push(e);
+      sfx('roar', { d: 20 });
+      return;
+    }
     const m = addMount(ride, x, z);
     m.face = e.face;
     mountUp(e, m);
@@ -2410,15 +2604,89 @@ function updateBombs(dt) {
   }
 }
 
+// ---------- Dragon fire ----------
+const firewalls = [];
+const FLAME_GEO = new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0);
+const FLAME_MATS = ['#ff4a12', '#ff8a2a', '#ffd36a'].map((c) => new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: 0.85, depthWrite: false }));
+const SCORCH_MAT = new THREE.MeshBasicMaterial({ color: '#1a1210', transparent: true, opacity: 0.55, depthWrite: false });
+function startBreath(e) {
+  const p = player;
+  // aim where the hero will be, and lay the line across their path
+  const lead = 0.5, tx = p.x + p.vx * lead, tz = p.z + p.vz * lead;
+  const dir = Math.atan2(tz - e.z, tx - e.x);
+  e.breath = { dir, t: 0, n: 0, x0: e.x + Math.cos(dir) * 1.5, z0: e.z + Math.sin(dir) * 1.5 };
+  sfx('breath', { d: dP(e.x, e.z) });
+}
+function breathStep(e, dt) {
+  const B = e.breath, D = DRAGON;
+  B.t += dt;
+  e.face = B.dir;
+  const mouthX = e.x + Math.cos(B.dir) * 2.2, mouthZ = e.z + Math.sin(B.dir) * 2.2, mouthY = e.y + 1.4;
+  // the stream: sparks pouring from the jaws to where the fire is landing
+  const want = Math.min(D.segs, Math.floor(B.t / 0.45 * D.segs) + 1);
+  while (B.n < want) {
+    const k = (B.n + 0.5) / D.segs, x = B.x0 + Math.cos(B.dir) * D.len * k, z = B.z0 + Math.sin(B.dir) * D.len * k;
+    if (!lavaAt(x, z)) addFire(x, z);
+    for (let i = 0; i < 3; i++) {
+      const f = Math.random();
+      burst(mouthX + (x - mouthX) * f, mouthY * (1 - f) + 0.4, mouthZ + (z - mouthZ) * f, i ? '#ff8a2a' : '#ffd36a', 1, 1.2, 0.3, 1, 0.35);
+    }
+    B.n++;
+  }
+  if (B.n >= D.segs) e.breath = null;
+}
+function addFire(x, z) {
+  const g = new THREE.Group();
+  g.position.set(x, 0, z);
+  const scorch = at(new THREE.Mesh(DISC, SCORCH_MAT), 0, 0.03, 0, g);
+  scorch.scale.setScalar(DRAGON.r * 1.2); scorch.renderOrder = 5;
+  const flames = [];
+  for (let i = 0; i < 5; i++) {
+    const f = at(new THREE.Mesh(FLAME_GEO, FLAME_MATS[i % 3]), rand(-0.55, 0.55), 0, rand(-0.55, 0.55), g);
+    f.userData.w = rand(0.22, 0.4); f.userData.h = rand(0.7, 1.6); f.userData.ph = Math.random() * TAU;
+    f.renderOrder = 8;
+    flames.push(f);
+  }
+  scene.add(g);
+  firewalls.push({ x, z, t: 0, g, flames });
+}
+function updateFire(dt) {
+  const p = player, D = DRAGON;
+  for (const f of [...firewalls]) {
+    f.t += dt;
+    const left = D.burn - f.t;
+    if (left <= 0 || (p && hyp(f.x - p.x, f.z - p.z) > 150)) { scene.remove(f.g); firewalls.splice(firewalls.indexOf(f), 1); continue; }
+    // flicker, grow in, die down at the end
+    const life = Math.min(1, f.t / 0.25, left / 0.8);
+    for (const fl of f.flames) {
+      const u = fl.userData, k = 0.75 + Math.sin(clockT * 14 + u.ph) * 0.25;
+      fl.scale.set(u.w, Math.max(0.01, u.h * k * life), u.w);
+    }
+    if (Math.random() < dt * 6) burst(f.x + rand(-0.6, 0.6), 1 + Math.random(), f.z + rand(-0.6, 0.6), Math.random() < 0.5 ? '#ff8a2a' : '#5a4a44', 1, 0.6, 0.18, 2.5, 0.7);
+  }
+  if (!firewalls.length || !p) return;
+  // anyone on the ground standing in the flames burns
+  const inFire = (u) => u.y < 1.5 && !flying(u) && firewalls.some((f) => f.t > 0.15 && hyp(f.x - u.x, f.z - u.z) < D.r + unitR(u) * 0.4);
+  p.fireCd = (p.fireCd || 0) - dt;
+  if (p.fireCd <= 0 && inFire(p)) { p.fireCd = D.tick; hurtPlayer(D.dmg, 'Dragon'); burst(p.x, 0.8, p.z, '#ff8a2a', 8, 3, 0.16, 3); }
+  for (const e of [...enemies]) {
+    e.fireCd = (e.fireCd || 0) - dt;
+    if (e.fireCd <= 0 && inFire(e)) { e.fireCd = D.tick; burst(e.x, 0.8, e.z, '#ff8a2a', 6, 3, 0.14, 3); damageEnemy(e, D.dmg, Math.random() * TAU, 1); }
+  }
+}
+
 function enemyShoot(e) {
   const T = ET[e.type], p = player, S = SHOTS[T.shot];
+  if (T.beast) return startBreath(e);
   // Lead the target a bit (less for homing spells)
   const tt = hyp(p.x - e.x, p.z - e.z) / S.speed * (S.homing ? 0.3 : 0.7);
   const tx = p.x + p.vx * tt, tz = p.z + p.vz * tt;
   const dir = Math.atan2(tz - e.z, tx - e.x) + rand(-0.06, 0.06);
   sfx(SHOTS[T.shot].kind === 'orb' ? 'spell' : 'enemyShot', { d: dP(e.x, e.z) });
-  const pr = fireProjectile(T.shot, false, e.x + Math.cos(dir) * 0.6, e.z + Math.sin(dir) * 0.6, e.y + 1.2 * (e.rig.root.scale.x || 1), dir, T.sdmg, p, 3.5);
+  const sy = e.mount ? e.mount.y + e.mount.rig.seat + 0.8 : e.y + 1.2 * (e.rig.root.scale.x || 1);
+  const pr = fireProjectile(T.shot, false, e.x + Math.cos(dir) * 0.6, e.z + Math.sin(dir) * 0.6, sy, dir, T.sdmg, p, 3.5);
   pr.by = T.one;
+  pr.slow = T.slow || null;
 }
 
 function updateEnemies(dt) {
@@ -2466,9 +2734,11 @@ function updateEnemies(dt) {
           const lead = Math.min(d / spd, 1) * 0.6;
           const ax = p.x + p.vx * lead - e.x, az = p.z + p.vz * lead - e.z, al = hyp(ax, az) || 1;
           dx = ax / al; dz = az / al;
-          e.charging = d < ENEMY_RAM.chargeR && e.chargeCd <= 0 && !veil;
+          // only charge while the hero is roughly ahead; once they're behind (a miss), ease off and wheel round
+          const ahead = hyp(e.vx, e.vz) < 2 || Math.abs(angDiff(Math.atan2(e.vz, e.vx), Math.atan2(dz, dx))) < 1.0;
+          e.charging = d < ENEMY_RAM.chargeR && e.chargeCd <= 0 && !veil && ahead;
           if (e.charging) {
-            spd *= ENEMY_RAM.boost;
+            spd = Math.min(spd * ENEMY_RAM.boost, S.speed * ENEMY_RAM.cap); // a charge never outruns the hero on the same beast
             if (Math.random() < dt * 20) burst(e.x - e.vx * 0.08, 0.2, e.z - e.vz * 0.08, '#c9b98a', 1, 1.5, 0.24, 1.5, 0.5);
           }
         }
@@ -2490,6 +2760,22 @@ function updateEnemies(dt) {
             e.castCd -= dt;
             if (e.castCd <= 0) e.aimT = T.aim;
           }
+        } else e.aimT = 0;
+      } else if (T.saddleShot) {
+        // Gargoyle riders never get off: the gargoyle lands within range and the wraith casts from
+        // the saddle; if the hero gets away it takes off again and flies after them.
+        const solid = !lavaAt(e.x, e.z) && !inWater(e.x, e.z);
+        if (!e.landed && d < T.range * 0.7 && solid && !veil) { e.landed = true; burst(e.x, 0.3, e.z, '#9a98a0', 10, 3, 0.22, 1.5); sfx('mount', { d: dP(e.x, e.z), vol: 0.8 }); }
+        else if (e.landed && (d > T.range * 1.05 || !solid || veil)) e.landed = false;
+        if (e.landed) {
+          spd = MT[m.type].speed * 0.3;
+          if (d < T.range * 0.4) { dx = -dx; dz = -dz; }
+          else { const sx = -dz * e.strafe, sz = dx * e.strafe; dx = sx * 0.8 + dx * 0.2; dz = sz * 0.8 + dz * 0.2; if (Math.random() < dt * 0.3) e.strafe *= -1; }
+          if (d < T.range && e.y < 0.6) {
+            faceTarget = Math.atan2(tz, tx);
+            if (e.aimT > 0) { e.aimT -= dt; spd *= 0.25; if (e.aimT <= 0) { enemyShoot(e); e.castCd = rand(T.cd[0], T.cd[1]); } }
+            else { e.castCd -= dt; if (e.castCd <= 0) e.aimT = T.aim; }
+          } else e.aimT = 0;
         } else e.aimT = 0;
       } else if (d < T.range * 0.75 && e.remountCd <= 0 && !frozen && !lavaAt(e.x, e.z)) {
         dismount(e);
@@ -2529,6 +2815,7 @@ function updateEnemies(dt) {
       } else e.aimT = 0;
     }
 
+    if (e.breath) { breathStep(e, dt); spd *= 0.3; faceTarget = e.breath ? e.breath.dir : faceTarget; }
     const airborne = flying(e);
     const ghost = !e.mount && T.ghost;
     // (a charging rammer has its head down and doesn't swerve round obstacles, so it can crash into them)
@@ -2544,8 +2831,24 @@ function updateEnemies(dt) {
     e.bogT = (e.bogT || 0) - dt;
     if (e.bogT > 0) spd *= e.bogSlow;
     const k = frozen ? 1 : Math.min(1, dt * (dazed ? 10 : e.stunT > 0 ? 0.4 : m ? 3 : 5));
-    e.vx += (dx * spd - e.vx) * k;
-    e.vz += (dz * spd - e.vz) * k;
+    if (m && MT[m.type].turn && !frozen) {
+      // a heavy beast that needs to come about sharply eases off first, so it can wheel round (it
+      // pivots much faster when slow) instead of circling forever. Not mid-charge or thundering past.
+      const off = Math.abs(angDiff(Math.atan2(e.vz, e.vx), Math.atan2(dz, dx)));
+      if (hyp(e.vx, e.vz) > 2 && off > 1.0 && !e.charging && e.passT <= 0) spd *= clamp(1.6 - off * 0.55, 0.3, 1);
+      const [wx, wz] = limitTurn(e, dx * spd, dz * spd, MT[m.type].turn, MT[m.type].speed, dt);
+      dx = wx / (spd || 1); dz = wz / (spd || 1);
+      e.turnLimited = true;
+    } else e.turnLimited = false;
+    if (e.turnLimited && hyp(e.vx, e.vz) > 1 && e.stunT <= 0 && spd > 0.1 && hyp(dx, dz) > 0.01) {
+      // steer the heading straight to the (already turn-limited) direction and ease only the speed;
+      // blending the velocity as well would slow the turn a second time
+      const sp0 = hyp(e.vx, e.vz), sp1 = sp0 + (spd - sp0) * k, h = Math.atan2(dz, dx);
+      e.vx = Math.cos(h) * sp1; e.vz = Math.sin(h) * sp1;
+    } else {
+      e.vx += (dx * spd - e.vx) * k;
+      e.vz += (dz * spd - e.vz) * k;
+    }
     e.x += e.vx * dt; e.z += e.vz * dt;
     const sp = hyp(e.vx, e.vz);
     if (!airborne && !ghost) {
@@ -2579,7 +2882,7 @@ function updateEnemies(dt) {
     else if (e.stunT > 0) e.face += dt * 14;
     else e.face += angDiff(e.face, wantFace) * Math.min(1, dt * 10);
     e.phase += sp * dt * (e.mount ? 1.1 : 2.0);
-    const ty = airborne ? FLY_ALT : (e.mount ? 0 : T.hover || 0);
+    const ty = airborne ? (T.beast ? T.hover : FLY_ALT) : (e.mount ? 0 : T.hover || 0);
     e.y += (ty - e.y) * Math.min(1, dt * 3);
     if (e.mount) { const mm = e.mount; mm.x = e.x; mm.z = e.z; mm.vx = e.vx; mm.vz = e.vz; mm.face = e.face; mm.phase = e.phase; mm.y = e.y; }
 
@@ -3008,7 +3311,8 @@ function checkLevel() {
     const news = [];
     for (const k of ET_LIST) {
       const T = ET[k];
-      if (T.lvl === lv) news.push(`${T.name} on ${MT[T.ride].plural}${T.rammer ? ' (they charge!)' : T.bomber ? ' (they bomb from above!)' : ''}`);
+      if (T.lvl === lv && T.beast) news.push(`${T.name} (they breathe walls of fire!)`);
+      else if (T.lvl === lv) news.push(`${T.name} on ${MT[T.ride].plural}${T.rammer ? ' (they charge!)' : T.bomber ? ' (they bomb from above!)' : ''}`);
     }
     showBanner(`Threat: ${LV_NAME[lv - 1]}`, news.length ? `${news.join(' and ')} join the hunt!` : 'They are coming in greater numbers!', 3);
   }
@@ -3072,12 +3376,16 @@ function syncModels() {
       slash.rotation.y = 0;
     } else if (stormGeo.ring && slash.geometry === stormGeo.ring) { slash.geometry = stormGeo.saved; slash.material.opacity = 0; }
     // Smoke Veil: fade the hero (and their mount) out
-    const wantA = abilOn('invis') ? 0.15 : 1;
-    if (Math.abs(p.alpha - wantA) > 0.01) {
-      p.alpha += (wantA - p.alpha) * Math.min(1, clockDt * 8);
-      if (Math.abs(p.alpha - wantA) <= 0.01) p.alpha = wantA;
-      r.g.traverse((o) => { if (o.material) for (const mt of [].concat(o.material)) { mt.transparent = p.alpha < 1; mt.opacity = p.alpha; } });
+    // Invisibility: fade to a pale, see-through ghost (and the mount with you)
+    const wantG = abilOn('invis') ? 1 : 0;
+    if (p.ghost !== wantG || (m && (m.rig.ghost ?? 0) !== p.ghost)) {
+      p.ghost = Math.abs(p.ghost - wantG) < 0.02 ? wantG : p.ghost + (wantG - p.ghost) * Math.min(1, clockDt * 8);
+      ghostify(r, p.ghost);
+      if (m) ghostify(m.rig, p.ghost);
     }
+    if (p.lastMountRig && p.lastMountRig !== (m && m.rig) && p.lastMountRig.ghost) ghostify(p.lastMountRig, 0); // left a mount while invisible
+    p.lastMountRig = m ? m.rig : null;
+    if (p.ghost > 0.5 && Math.random() < clockDt * 10) burst(p.x + rand(-0.4, 0.4), 0.4 + Math.random() * 1.4 + p.y, p.z + rand(-0.4, 0.4), '#e8f0ff', 1, 0.3, 0.07, 0.6, 0.5);
   }
   for (const m of mounts) {
     const r = m.rig;
@@ -3110,6 +3418,11 @@ function syncModels() {
         const want = e.charging ? -0.05 : 0.75;
         r.lance.rotation.z += (want - r.lance.rotation.z) * 0.15;
       }
+    }
+    if (r.wings) {
+      flapWings(r, true, t + e.x, e.breath ? 4 : 6);
+      if (r.legs) for (const l of r.legs) l.rotation.z = 0.7;
+      if (r.orb) r.orb.scale.setScalar(e.aimT > 0 || e.breath ? 2.4 : 1);
     }
     r.g.scale.setScalar(e.hitT > 0 ? 1.18 : 1);
     updateBar(e);
@@ -3562,6 +3875,7 @@ function frame(raw, draw = true) {
       updatePickups(dt);
       if (state === 'play') updateHazards(dt);
       if (state === 'play') updateTraps(dt);
+      if (state === 'play') updateFire(dt);
       if (state === 'play') checkBiome(dt);
     }
     updateTwisters(dt);
@@ -3579,10 +3893,47 @@ function frame(raw, draw = true) {
   renderPreview(dt);
 }
 
+// Dev check for flicker (z-fighting): in every hero, hunter and creature model, find pairs of
+// differently coloured faces that lie in the same plane and overlap. Returns the count per model.
+function checkFlicker() {
+  const out = {}, P = new THREE.Vector3();
+  const models = [...Object.keys(CHARACTERS).map((id) => ['hero', heroOf(id), id]), ...['goblin', 'orc', 'mage', 'knight', 'wraith', 'dragon', ...Object.keys(MT)].map((t) => [t, null, t])];
+  for (const [type, look, label] of models) {
+    const rig = makeModel(type, look);
+    rig.g.updateMatrixWorld(true);
+    const quads = [];
+    rig.g.traverse((o) => {
+      if (!o.isMesh) return;
+      for (let q = o; q; q = q.parent) if (q.visible === false) return;
+      const pos = o.geometry.attributes.position, idx = o.geometry.index, col = o.geometry.attributes.color;
+      const n = idx ? idx.count : pos.count;
+      if (n % 6) return;
+      for (let t = 0; t < n; t += 6) {
+        const ids = [...new Set([0, 1, 2, 3, 4, 5].map((k) => (idx ? idx.getX(t + k) : t + k)))];
+        if (ids.length !== 4) continue;
+        const vs = ids.map((i) => P.set(pos.getX(i), pos.getY(i), pos.getZ(i)).applyMatrix4(o.matrixWorld).clone());
+        const nrm = vs[1].clone().sub(vs[0]).cross(vs[2].clone().sub(vs[0])).normalize();
+        quads.push({ vs, n: nrm, d: nrm.dot(vs[0]), c: col ? [col.getX(ids[0]), col.getY(ids[0]), col.getZ(ids[0])].join() : o.material.color.getHexString() });
+      }
+    });
+    let hits = 0;
+    for (let i = 0; i < quads.length; i++) for (let j = i + 1; j < quads.length; j++) {
+      const A = quads[i], B = quads[j];
+      if (A.c === B.c || A.n.y < -0.9 || A.n.dot(B.n) < 0.999 || Math.abs(A.d - B.d) > 0.00025) continue;
+      const ax = Math.abs(A.n.x) > 0.9 ? ['y', 'z'] : Math.abs(A.n.y) > 0.9 ? ['x', 'z'] : ['x', 'y'];
+      const bb = (Q) => [Math.min(...Q.vs.map((p) => p[ax[0]])), Math.max(...Q.vs.map((p) => p[ax[0]])), Math.min(...Q.vs.map((p) => p[ax[1]])), Math.max(...Q.vs.map((p) => p[ax[1]]))];
+      const a = bb(A), b = bb(B);
+      if (Math.min(a[1], b[1]) - Math.max(a[0], b[0]) > 0.004 && Math.min(a[3], b[3]) - Math.max(a[2], b[2]) > 0.004) hits++;
+    }
+    out[label] = hits; // (the throwaway rig is never rendered, so it never reaches the GPU)
+  }
+  return out;
+}
+
 // Debug hooks for testing in the console
 window.epic = {
   get state() { return state; }, get player() { return player; }, enemies, mounts, projs,
-  setTime: (t) => { gtime = t; }, advance: (secs, fps = 60) => { for (let i = 0; i < secs * fps; i++) frame(1 / fps, false); }, LAVA, hero, selectChar, gfx, applyQuality, quality: () => qName, fpsMon, paintGround, addMount, shoot: (a) => shoot(a), twisters, biomeKind, chunks, addTwister,
+  setTime: (t) => { gtime = t; }, checkFlicker, VXJ, firewalls, advance: (secs, fps = 60) => { for (let i = 0; i < secs * fps; i++) frame(1 / fps, false); }, LAVA, hero, selectChar, gfx, applyQuality, quality: () => qName, fpsMon, paintGround, addMount, shoot: (a) => shoot(a), twisters, biomeKind, chunks, addTwister,
   CAM, makeModel, scene, addPickup, pickups,
   get render() { return { calls: renderer.info.render.calls, tris: renderer.info.render.triangles }; },
   barricades, snares, setBlockade, bombs, lavaAt, lavaF, biomeB, setLevelT: (t) => { trapT = t; },

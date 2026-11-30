@@ -117,6 +117,8 @@ const SFX = {
   haste:    (o, t) => { noise(o, t, { f: 600, f2: 4000, q: 1, a: 0.05, dec: 0.35, vol: 0.3 }); tone(o, t, { type: 'triangle', f: 330, f2: 880, a: 0.02, dec: 0.3, vol: 0.12 }); },
   freeze:   (o, t) => { noise(o, t, { type: 'highpass', f: 3000, f2: 8000, a: 0.02, dec: 0.8, vol: 0.25 }); [1760, 2093, 2637, 3136].forEach((f, i) => tone(o, t + i * 0.05, { type: 'sine', f, dec: 0.6, vol: 0.06 })); tone(o, t, { f: 120, f2: 60, dec: 0.4, vol: 0.3 }); },
   frost:    (o, t) => { tone(o, t, { type: 'sine', f: 1400, f2: 700, dec: 0.15, vol: 0.1 }); noise(o, t, { type: 'highpass', f: 4000, dec: 0.12, vol: 0.12 }); },
+  roar:     (o, t) => { for (const dt of [-14, 0, 12]) tone(o, t, { type: 'sawtooth', f: 95, f2: 55, a: 0.12, dec: 1.1, vol: 0.13, detune: dt, filt: 700 }); noise(o, t, { type: 'lowpass', f: 600, f2: 200, a: 0.1, dec: 1.0, vol: 0.35 }); },
+  breath:   (o, t) => { noise(o, t, { type: 'bandpass', f: 500, f2: 1600, q: 0.7, a: 0.08, dec: 0.9, vol: 0.5 }); noise(o, t + 0.1, { type: 'lowpass', f: 300, dec: 0.9, vol: 0.4 }); tone(o, t, { type: 'sawtooth', f: 70, f2: 50, a: 0.1, dec: 0.8, vol: 0.12, filt: 400 }); },
   veil:     (o, t) => { noise(o, t, { type: 'lowpass', f: 1800, f2: 300, a: 0.03, dec: 0.8, vol: 0.4 }); tone(o, t, { type: 'sine', f: 600, f2: 200, a: 0.05, dec: 0.5, vol: 0.06 }); },
 };
 const lastPlay = {};
