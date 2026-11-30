@@ -140,7 +140,13 @@ Three tiers keep the game smooth on slower devices:
 
 - **Auto (the default):** while the title screen loads, the game times its frames. Below 50 fps it drops a tier and measures again. During a run, if the average over 5 seconds falls below 38 fps it drops a tier and briefly shows "Graphics lowered to … for smoother play". The detected tier is remembered, and each visit first retries one tier higher, in case the slowdown was a one-off. Frames from a hidden tab are ignored.
 - The **Graphics** menu on the title and pause screens shows the current tier ("Auto (High)") and lets you pick High, Medium or Low yourself.
-- **Always on, for every tier:** chunk meshes are built two per frame, nearest first, instead of a whole row in one frame when you cross a chunk border. The minimap redraws 8–20 times a second instead of every frame (it samples thousands of lava points in the Burning Wastes). When the ground recentres, already-painted colours are reused (about 6× faster).
+- **Always on, for every tier:**
+  - **Shader warm-up:** at load, every hero, hunter, creature, projectile and effect, plus one map section of each land, is drawn once out of sight, so no shader compiles during play (these used to cause 50–60ms stalls the first time a fireball, dragon or new land appeared).
+  - **Merged map sections:** each section's trees, rocks, cacti and pillars are merged into a couple of meshes, its decor (bushes, flowers, embers, glowing mushrooms) into a couple more, and its ground patches and ponds into one or two. When a boar smashes something, that section's obstacle mesh is rebuilt without it. This cut map draw calls by about two thirds.
+  - **Pickups:** each coin or potion is one shared, pre-merged mesh instead of a dozen pieces, and doesn't cast a shadow.
+  - **Model cache:** each hunter and creature model is built once and cloned for later spawns (about 10× faster), and tiny parts such as eyes and buckles don't cast shadows.
+  - **Far objects:** pickups and riderless creatures more than 80 units away aren't drawn (they're off-screen anyway).
+  - **Map building:** sections are built one per frame (more only if they fit a 3ms budget), nearest first. The minimap redraws 8–20 times a second instead of every frame (it samples thousands of lava points in the Burning Wastes). When the ground recentres, already-painted colours are reused (about 6× faster).
 
 ## Sound
 All sound is synthesized live in the browser (Web Audio), so there are no audio files.

@@ -44,3 +44,6 @@ The gameplay numbers are near the top of `game.js`:
 
 ## Checking models for flicker
 Voxel models stack many boxes, and two faces in exactly the same plane flicker (z-fighting). Every box is grown by a tiny amount and `deZFight` nudges any remaining tied faces apart after a model is built. After changing a model, open the browser console and run `epic.checkFlicker()`: every hero, hunter and creature should report `0`.
+
+## Profiling
+In the browser console, `epic.prof.on = true`, play for a while, then read `epic.prof.sec`: total and worst time per part of the frame (enemies, chunks, render...), plus `epic.prof.worst` / `worstAt` for the slowest frame. `epic.render` shows draw calls and triangles for the last frame.

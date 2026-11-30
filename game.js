@@ -387,6 +387,105 @@ function bakeGroup(grp) {
   mesh.receiveShadow = true;
   grp.add(mesh);
 }
+// Chunk merging: collapse a whole subtree into as few meshes as possible (one for shadow-casting
+// solids, one for non-casting solids, one for glowing bits) to cut draw calls. Anything that can't be
+// merged (transparent, textured, metallic, instanced, decals) is kept as is, re-parented to `root`.
+// Glowing parts become unlit vertex colours, brightened to match their emissive look.
+const PERF = { merge: true }; // dev switch for A/B timing
+const FAR_HIDE = 80; // pickups and wild creatures farther than this from the hero aren't drawn (all off-screen)
+const GLOW_BAKED_MAT = new THREE.MeshBasicMaterial({ vertexColors: true });
+const GLOW_BOOST = 1.9;
+const _mm = new THREE.Matrix4(), _mInv = new THREE.Matrix4();
+function mergeKind(o) {
+  if (!o.isMesh || o.isInstancedMesh || !o.visible || o.renderOrder !== 0) return null;
+  const m = o.material;
+  if (!m || Array.isArray(m) || m.transparent || m.depthWrite === false || m.map) return null;
+  if (m === BAKED_MAT) return o.castShadow ? 'cast' : 'flat';
+  if (!m.isMeshStandardMaterial || m.vertexColors || m.metalness >= 0.2) return null;
+  if (m.emissive.getHex() !== 0) return m.emissiveIntensity >= 1 ? 'glow' : null;
+  return o.castShadow ? 'cast' : 'flat';
+}
+function mergeDeep(root) {
+  root.updateMatrixWorld(true);
+  _mInv.copy(root.matrixWorld).invert();
+  const lists = { cast: [], flat: [], glow: [] }, keep = [];
+  root.traverse((o) => {
+    if (o === root || !o.isMesh) return;
+    const k = mergeKind(o);
+    if (k) lists[k].push(o); else keep.push(o);
+  });
+  for (const o of keep) if (o.parent !== root) root.attach(o);
+  for (const [kind, list] of Object.entries(lists)) {
+    if (!list.length) continue;
+    let nv = 0, ni = 0;
+    for (const o of list) { const g = o.geometry; nv += g.attributes.position.count; ni += g.index ? g.index.count : g.attributes.position.count; }
+    const pos = new Float32Array(nv * 3), col = new Float32Array(nv * 3), idx = new Uint32Array(ni);
+    let vo = 0, io = 0;
+    for (const o of list) {
+      _mm.multiplyMatrices(_mInv, o.matrixWorld);
+      const g = o.geometry, P = g.attributes.position, C = g.attributes.color, m = o.material;
+      const base = kind === 'glow' ? m.emissive.clone().multiplyScalar(GLOW_BOOST) : m.color;
+      for (let i = 0; i < P.count; i++) {
+        _bv.fromBufferAttribute(P, i).applyMatrix4(_mm);
+        const k3 = (vo + i) * 3;
+        pos[k3] = _bv.x; pos[k3 + 1] = _bv.y; pos[k3 + 2] = _bv.z;
+        if (C && m.vertexColors) { col[k3] = C.getX(i); col[k3 + 1] = C.getY(i); col[k3 + 2] = C.getZ(i); }
+        else { col[k3] = base.r; col[k3 + 1] = base.g; col[k3 + 2] = base.b; }
+      }
+      if (g.index) for (let i = 0; i < g.index.count; i++) idx[io + i] = g.index.getX(i) + vo;
+      else for (let i = 0; i < P.count; i++) idx[io + i] = vo + i;
+      io += g.index ? g.index.count : P.count;
+      vo += P.count;
+      o.parent.remove(o);
+      if (m === BAKED_MAT) g.dispose(); // baked geometry was unique to that mesh
+    }
+    const geo2 = new THREE.BufferGeometry();
+    geo2.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    geo2.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    geo2.setIndex(new THREE.BufferAttribute(idx, 1));
+    geo2.computeVertexNormals();
+    geo2.computeBoundingSphere();
+    const mesh = new THREE.Mesh(geo2, kind === 'glow' ? GLOW_BAKED_MAT : BAKED_MAT);
+    mesh.castShadow = kind === 'cast';
+    mesh.receiveShadow = kind !== 'glow';
+    root.add(mesh);
+  }
+  // drop now-empty sub-groups
+  for (const c of [...root.children]) if (!c.isMesh && !c.children.length) root.remove(c);
+  return root;
+}
+// Flat ground decals (dirt patches, pond rims, water) for a chunk merged into vertex-coloured meshes,
+// one per material. Within a mesh, triangles draw in index order, so discs are added lowest layer first.
+const DECAL_BAKED = { ground: new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.88, metalness: 0, depthWrite: false }),
+  water: new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.15, metalness: 0.2, depthWrite: false }) };
+function mergeDecals(discs, g) {
+  for (const layer of ['ground', 'water']) {
+    const list = discs.filter((d) => d.layer === layer).sort((a, b) => a.order - b.order);
+    if (!list.length) continue;
+    const P = DISC.attributes.position, I = DISC.index, nv = P.count * list.length, ni = I.count * list.length;
+    const pos = new Float32Array(nv * 3), col = new Float32Array(nv * 3), idx = new Uint32Array(ni), c = new THREE.Color();
+    list.forEach((d, n) => {
+      c.set(d.col);
+      for (let i = 0; i < P.count; i++) {
+        const k3 = (n * P.count + i) * 3;
+        pos[k3] = d.x + P.getX(i) * d.sx; pos[k3 + 1] = d.y; pos[k3 + 2] = d.z + P.getZ(i) * d.sz;
+        col[k3] = c.r; col[k3 + 1] = c.g; col[k3 + 2] = c.b;
+      }
+      for (let i = 0; i < I.count; i++) idx[n * I.count + i] = I.getX(i) + n * P.count;
+    });
+    const geo2 = new THREE.BufferGeometry();
+    geo2.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    geo2.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    geo2.setIndex(new THREE.BufferAttribute(idx, 1));
+    geo2.computeVertexNormals();
+    geo2.computeBoundingSphere();
+    const m = new THREE.Mesh(geo2, DECAL_BAKED[layer]);
+    m.receiveShadow = true;
+    m.renderOrder = layer === 'ground' ? 1 : 2.4;
+    g.add(m);
+  }
+}
+
 function bakeTree(root) {
   const groups = [];
   root.traverse((o) => { if (!o.isMesh) groups.push(o); });
@@ -642,7 +741,31 @@ function heroExtra(r, lk) {
   }
 }
 
+// Building a voxel model (hundreds of boxes, baking, de-z-fighting) takes 0.5-2ms, which made a stutter
+// on every spawn. Each model is now built once per type (and look) and later copies are clones that
+// share its geometry and materials. Rig references (legs, arms, wings...) are re-pointed into the clone.
+const modelCache = new Map();
+function rigPath(root, obj) { const p = []; for (let o = obj; o && o !== root; o = o.parent) p.push(o.parent.children.indexOf(o)); return p.reverse(); }
+function rigAt(root, path) { let o = root; for (const i of path) o = o.children[i]; return o; }
 function makeModel(type, look) {
+  const key = type + (look ? JSON.stringify(look) : '');
+  let tpl = modelCache.get(key);
+  if (!tpl) {
+    const rig = buildModel(type, look);
+    const refs = {};
+    for (const [k, v] of Object.entries(rig)) {
+      if (v && v.isObject3D) refs[k] = rigPath(rig.g, v);
+      else if (Array.isArray(v) && v.length && v[0] && v[0].isObject3D) refs[k] = v.map((o) => rigPath(rig.g, o));
+    }
+    tpl = { rig, refs };
+    modelCache.set(key, tpl);
+  }
+  const g = tpl.rig.g.clone(true);
+  const r = { ...tpl.rig, g };
+  for (const [k, path] of Object.entries(tpl.refs)) r[k] = Array.isArray(path[0]) ? path.map((p) => rigAt(g, p)) : rigAt(g, path);
+  return r;
+}
+function buildModel(type, look) {
   vxN = 0; // same box offsets every time a model is built
   let r;
   switch (type) {
@@ -913,6 +1036,8 @@ function makeModel(type, look) {
   }
   bakeTree(r.g);
   deZFight(r.g);
+  // tiny separate parts (eyes, buckles, gems...) don't need to cast shadows: fewer shadow draw calls
+  r.g.traverse((o) => { if (o.isMesh && o.castShadow) { if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere(); if (o.geometry.boundingSphere.radius < 0.16) o.castShadow = false; } });
   return r;
 }
 
@@ -1472,21 +1597,17 @@ function buildChunk(c) {
   const g = new THREE.Group();
   // Flat ground decals (patches, ponds) overlap across chunks, so they never write depth
   // and are layered by a fixed per-decal renderOrder instead. Otherwise coplanar discs z-fight.
-  const decal = (mat, x, y, z, order) => {
-    const m = at(mk(DISC, mat, false), x, y, z, g);
-    m.receiveShadow = true;
-    m.renderOrder = order;
-    return m;
-  };
-  for (const p of c.patches) {
-    decal(DECAL(p.col), p.x, 0.02, p.z, 1 + hash01(p.x, p.z) * 0.9).scale.set(p.r, 1, p.r);
-  }
+  // (all of a chunk's discs end up in one or two merged meshes, see mergeDecals)
+  const discs = [];
+  const decal = (col, layer, x, y, z, order, sx, sz = sx) => discs.push({ col, layer, x, y, z, order, sx, sz });
+  for (const p of c.patches) decal(p.col, 'ground', p.x, 0.02, p.z, 1 + hash01(p.x, p.z) * 0.9, p.r);
   for (const p of c.ponds) {
     const o = hash01(p.x, p.z) * 0.3, cols = POND_BY[p.bio] || POND_BY.forest;
-    decal(DECAL(cols[0]), p.x, 0.03, p.z, 2 + o).scale.set(p.r * 1.12, 1, p.r * 1.12);
-    decal(DECAL(cols[1], { roughness: 0.15, metalness: 0.2 }), p.x, 0.04, p.z, 2.4 + o).scale.set(p.r, 1, p.r);
-    decal(DECAL(cols[2], { roughness: 0.1 }), p.x - p.r * 0.25, 0.05, p.z - p.r * 0.25, 2.8 + o).scale.set(p.r * 0.35, 1, p.r * 0.2);
+    decal(cols[0], 'ground', p.x, 0.03, p.z, 2 + o, p.r * 1.12);
+    decal(cols[1], 'water', p.x, 0.04, p.z, 2.4 + o, p.r);
+    decal(cols[2], 'water', p.x - p.r * 0.25, 0.05, p.z - p.r * 0.25, 2.8 + o, p.r * 0.35, p.r * 0.2);
   }
+  mergeDecals(discs, g);
   const deco = (o) => { o.castShadow = false; return o; };
   for (const d of c.decor) {
     if (d.kind === 'grass' || d.kind === 'dgrass') {
@@ -1523,23 +1644,50 @@ function buildChunk(c) {
     }
   }
   if (c.volc) lavaSheet(c, g);
-  bakeGroup(g); // all of this chunk's plain decor in one mesh
+  if (PERF.merge) mergeDeep(g); else bakeGroup(g); // all of this chunk's decor in a few meshes
   grassField(c, g);
-  for (const o of c.obs) if (!o.dead) g.add(obsMesh(o));
+  buildObstacles(c, g);
   for (const w of c.webs) if (!w.dead) g.add(webMesh(w));
   for (const w of c.maws) g.add(mawMesh(w));
   c.group = g;
   scene.add(g);
 }
 
+// A chunk's trees, rocks, cacti and pillars are merged into a few meshes. Smashing one (boars) marks
+// the chunk so its obstacle meshes are rebuilt without it on the next frame. Barricades stay separate
+// (they rise out of the ground and fall apart on their own).
+function buildObstacles(c, g) {
+  if (c.obsG) { g.remove(c.obsG); c.obsG.traverse((o) => { if (o.isMesh && (o.material === BAKED_MAT || o.material === GLOW_BAKED_MAT)) o.geometry.dispose(); }); }
+  const og = new THREE.Group();
+  for (const o of c.obs) {
+    if (o.dead) continue;
+    if (o.type === 'barricade') { if (!o.mesh || !o.mesh.parent) g.add(obsMesh(o)); continue; }
+    og.add(obsMesh(o));
+    if (PERF.merge) { o.mesh = null; o.merged = c; }
+  }
+  if (PERF.merge) mergeDeep(og);
+  c.obsG = og;
+  g.add(og);
+  c.obsDirty = false;
+}
+const dirtyChunks = new Set();
+
 // Chunk meshes are built a couple per frame, nearest first, instead of a whole row at once when you
 // cross a chunk border (that caused a stutter). Collision data doesn't wait: it's generated with the chunk.
 let lastChunkKey = '';
 const buildQ = [];
-const CHUNK_BUILDS = 2; // per frame
+const CHUNK_BUDGET = 3; // ms per frame spent building chunk meshes (at least one chunk is always built)
+let chunkBuildMs = 2;   // running average build time
+function disposeChunk(g) {
+  // merged meshes own their geometry; shared, cached geometry (pieces kept as is) is left alone
+  g.traverse((o) => {
+    if (o.isInstancedMesh) o.dispose(); // instance buffers (the blade geometry itself is shared)
+    else if (o.isMesh && (o.material === BAKED_MAT || o.material === GLOW_BAKED_MAT || o.material === DECAL_BAKED.ground || o.material === DECAL_BAKED.water || o.material === LAVA_MAT)) o.geometry.dispose();
+  });
+}
 function unbuildChunk(c) {
-  if (c.group) scene.remove(c.group);
-  c.group = null;
+  if (c.group) { scene.remove(c.group); disposeChunk(c.group); }
+  c.group = null; c.obsG = null;
   for (const o of c.obs) o.mesh = null;
   for (const w of c.webs) w.mesh = null;
   for (const w of c.maws) { w.mesh = null; w.jaw = null; }
@@ -1558,12 +1706,20 @@ function updateChunks(x, z, all = false) {
     buildQ.sort((a, b) => Math.max(Math.abs(a.cx - pcx), Math.abs(a.cy - pcy)) - Math.max(Math.abs(b.cx - pcx), Math.abs(b.cy - pcy)));
     for (const c of [...built]) if (Math.max(Math.abs(c.cx - pcx), Math.abs(c.cy - pcy)) > VIEW_R + 1) unbuildChunk(c);
   }
-  let n = all ? Infinity : CHUNK_BUILDS;
-  while (n > 0 && buildQ.length) {
+  // rebuild obstacle meshes of chunks where something was smashed
+  for (const c of dirtyChunks) if (c.group) buildObstacles(c, c.group);
+  dirtyChunks.clear();
+  // build queued chunks: one per frame, plus more only while they're fitting well inside the budget
+  // (each build is timed, so a slow device naturally builds one per frame)
+  const t0 = performance.now();
+  let n = 0;
+  while (buildQ.length && (all || n === 0 || performance.now() - t0 + chunkBuildMs < CHUNK_BUDGET)) {
     const c = buildQ.shift();
     c.queued = false;
     if (c.group || Math.max(Math.abs(c.cx - pcx), Math.abs(c.cy - pcy)) > VIEW_R) continue;
-    buildChunk(c); built.add(c); n--;
+    const tb = performance.now();
+    buildChunk(c); built.add(c); n++;
+    chunkBuildMs = chunkBuildMs * 0.8 + (performance.now() - tb) * 0.2;
   }
 }
 
@@ -1755,8 +1911,48 @@ const PICK = {
   potion: { glow: '#ff3a5a', ring: '#ff3a6a', halo: 1.6, size: 1.3, beam: true },
 };
 const additive = (c, o = 1) => new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: o, blending: THREE.AdditiveBlending, depthWrite: false, fog: false });
+// Each pickup type's voxel item is built once and merged into one shared geometry (plus one for
+// glass), so a coin or potion is a single draw call instead of a dozen. Glowing parts keep their
+// glow: the merged colour is the surface colour plus its emissive light, drawn unlit.
+const PICK_MAT = new THREE.MeshBasicMaterial({ vertexColors: true });
+const PICK_GLASS = new THREE.MeshStandardMaterial({ color: '#cfeaff', transparent: true, opacity: 0.38, roughness: 0.1, depthWrite: false });
+const pickGeo = {};
+function pickupGeometry(type) {
+  if (pickGeo[type]) return pickGeo[type];
+  const tmp = new THREE.Group();
+  buildPickupItem(type, tmp);
+  tmp.updateMatrixWorld(true);
+  const parts = { solid: [], glass: [] };
+  tmp.traverse((o) => { if (o.isMesh) parts[o.material.transparent ? 'glass' : 'solid'].push(o); });
+  const out = {};
+  for (const [k, list] of Object.entries(parts)) {
+    if (!list.length) continue;
+    const pos = [], col = [], c = new THREE.Color();
+    for (const o of list) {
+      const m = o.material, P = o.geometry.attributes.position, I = o.geometry.index, base = pos.length / 3;
+      c.copy(m.color).multiplyScalar(0.75);
+      if (m.emissive) c.add(m.emissive.clone().multiplyScalar(m.emissiveIntensity));
+      for (let i = 0; i < P.count; i++) { _bv.fromBufferAttribute(P, i).applyMatrix4(o.matrixWorld); pos.push(_bv.x, _bv.y, _bv.z); col.push(c.r, c.g, c.b); }
+      out[k + 'Idx'] = (out[k + 'Idx'] || []).concat(Array.from(I.array, (v) => v + base));
+    }
+    const g2 = new THREE.BufferGeometry();
+    g2.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g2.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    g2.setIndex(out[k + 'Idx']);
+    g2.computeVertexNormals(); g2.computeBoundingSphere();
+    out[k] = g2;
+  }
+  return (pickGeo[type] = out);
+}
 function addPickup(type, x, z) {
   const P = PICK[type], g = new THREE.Group(), item = at(new THREE.Group(), 0, 0.75, 0, g);
+  const G = pickupGeometry(type);
+  item.add(new THREE.Mesh(G.solid, PICK_MAT));
+  if (G.glass) item.add(new THREE.Mesh(G.glass, PICK_GLASS));
+  finishPickup(type, x, z, g, item);
+}
+function buildPickupItem(type, item) {
+  const P = PICK[type];
   const body = at(new THREE.Group(), 0, 0, 0, item);
   body.scale.setScalar(P.size);
   if (type === 'coin') body.rotation.z = 1.1; // tip the coin's face up toward the camera
@@ -1786,6 +1982,9 @@ function addPickup(type, x, z) {
     box(0.03, 0.05, 0.05, '#ffffff', 0.21, -0.03, 0, false);
     box(0.03, 0.05, 0.05, '#ffffff', -0.21, -0.03, 0, false);
   }
+}
+function finishPickup(type, x, z, g, item) {
+  const P = PICK[type];
   const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: GLOW_TEX, color: P.glow, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, fog: false, opacity: 0.42 }));
   halo.scale.setScalar(P.halo);
   item.add(halo);
@@ -2229,6 +2428,7 @@ function smash(o) {
   o.dead = true;
   sfx('smash', { d: dP(o.x, o.z), vol: 0.7 });
   if (o.mesh && o.mesh.parent) o.mesh.parent.remove(o.mesh);
+  if (o.merged && o.merged.group) dirtyChunks.add(o.merged);
   const col = o.type === 'rock' ? (ROCK_BY[o.bio] || ROCK_BY.forest)[0] : o.type === 'basalt' ? '#363030' : o.type === 'cactus' ? '#5f8f3a'
     : o.type === 'deadtree' || o.type === 'barricade' ? '#5e4328' : o.type === 'darkpine' ? '#26323a' : '#4c8a3a';
   burst(o.x, 1.2, o.z, col, 22, 7, 0.3, 6, 0.9);
@@ -2421,7 +2621,9 @@ function updatePlayer(dt) {
 function updateMounts(dt) {
   for (const m of [...mounts]) {
     if (m.rider) continue;
-    if (player && hyp(m.x - player.x, m.z - player.z) > 160) { removeEntity(mounts, m); continue; }
+    const md = player ? hyp(m.x - player.x, m.z - player.z) : 0;
+    if (md > 160) { removeEntity(mounts, m); continue; }
+    m.rig.g.visible = md < FAR_HIDE;
     m.wt -= dt;
     if (m.wt <= 0) {
       m.wt = rand(1.5, 4);
@@ -2954,6 +3156,8 @@ function updatePickups(dt) {
     k.t += dt;
     const d = hyp(p.x - k.x, p.z - k.z);
     if (d > 160) { removeEntity(pickups, k); continue; }
+    k.g.visible = d < FAR_HIDE; // far off-screen: skip drawing (and shadow) work entirely
+    if (!k.g.visible) continue;
     if (d < 3.2 && k.type === 'coin') { k.x += (p.x - k.x) * Math.min(1, dt * 8); k.z += (p.z - k.z) * Math.min(1, dt * 8); }
     k.g.position.set(k.x, 0, k.z);
     k.item.position.y = 0.75 + Math.sin(k.t * 3) * 0.14;
@@ -3667,7 +3871,6 @@ function rebuildPreview() {
   if (!pv.scene) return;
   if (pv.rig) {
     pv.scene.remove(pv.rig.g);
-    pv.rig.g.traverse((c) => { if (c.geometry) c.geometry.dispose(); });
   }
   pv.rig = makeModel('hero', hero);
   pv.scene.add(pv.rig.g);
@@ -3852,13 +4055,75 @@ function syncGfxUI() {
 }
 
 // ======================================================================
+// Shader warm-up: the first time a material type appears, the browser compiles its shader, which used
+// to stall a frame for 50ms+ (first fireball, first dragon, first volcanic chunk...). At load, every
+// model, projectile and effect, plus one chunk of each land, is drawn once out of sight so all shaders
+// (and their shadow versions) are compiled before play starts.
+// ======================================================================
+function warmupShaders() {
+  const g = new THREE.Group();
+  const add = (o, i) => { o.position.set((i % 8) * 3, 0, Math.floor(i / 8) * 3); g.add(o); };
+  let i = 0;
+  for (const id of Object.keys(CHARACTERS)) add(makeModel('hero', heroOf(id)).g, i++);
+  for (const t of [...ET_LIST, ...Object.keys(MT)]) add(makeModel(t).g, i++);
+  for (const t of Object.keys(SHOTS)) add(projMesh(t), i++);
+  add(new THREE.Mesh(new THREE.BoxGeometry(1, 2, 1), ICE_MAT), i++);
+  for (const m of FLAME_MATS) add(new THREE.Mesh(FLAME_GEO, m), i++);
+  add(new THREE.Mesh(DISC, SCORCH_MAT), i++);
+  add(obsMesh({ type: 'barricade', x: 0, z: 0, r: 0.85, rot: 0 }), i++);
+  add(webMesh({ x: 0, z: 0, r: 1.2, rot: 0 }), i++);
+  add(mawMesh({ x: 0, z: 0, r: 1.25, rot: 0 }), i++);
+  slash.material.opacity = 0.01;
+  // one built chunk from each land
+  const kinds = new Set(), chunkCopies = [];
+  for (let r = 0; r < 4000 && kinds.size < 4; r += 120) for (let a = 0; a < TAU && kinds.size < 4; a += 0.5) {
+    const x = Math.cos(a) * r, z = Math.sin(a) * r, k = biomeKind(x, z), deep = k !== 'volcanic' || lavaF(x, z) > -0.5;
+    if (kinds.has(k) || !deep) continue;
+    kinds.add(k);
+    // a throwaway copy of that chunk (not in the world map); undo the loot and creatures it scatters
+    const np = pickups.length, nm = mounts.length;
+    const c = genChunk(Math.floor(x / CH), Math.floor(z / CH));
+    for (const e of pickups.slice(np)) removeEntity(pickups, e);
+    for (const e of mounts.slice(nm)) removeEntity(mounts, e);
+    buildChunk(c);
+    scene.remove(c.group);
+    chunkCopies.push(c.group);
+    add(c.group, i++);
+  }
+  // draw it all in front of a camera, then put everything back (all in one task, so it never shows)
+  const cam = camera.clone();
+  g.position.set(camera.position.x - 12, 0, camera.position.z - 30);
+  cam.lookAt(g.position.x + 12, 0, g.position.z + 6);
+  scene.add(g);
+  const sunOn = sun.castShadow;
+  try { renderer.compile(scene, cam); renderer.render(scene, cam); } catch (e) { /* ignore */ }
+  sun.castShadow = sunOn;
+  scene.remove(g);
+  for (const c of chunkCopies) disposeChunk(c); // (model geometry is shared with the model cache: keep it)
+  slash.material.opacity = 0;
+  renderer.render(scene, camera);
+}
+
+// ======================================================================
 // Main loop
 // ======================================================================
 const clock = new THREE.Clock();
 updateChunks(0, 0, true);
 renderer.setAnimationLoop(() => frame(clock.getDelta()));
+setTimeout(() => { warmupShaders(); clock.getDelta(); }, 50);
 // One game frame. `draw` = false skips rendering (used by the test hook to fast-forward).
+// Frame profiler (dev): epic.prof.on = true, play, then read epic.prof. lap(name) charges the time
+// since the previous lap to `name`: total ms, frames and worst single frame.
+const PROF = { on: false, t: 0, sec: {}, frames: 0, worst: 0, worstAt: '' };
+function lap(name) {
+  const now = performance.now(), dt = now - PROF.t, r = PROF.sec[name] || (PROF.sec[name] = { ms: 0, max: 0 });
+  r.ms += dt; if (dt > r.max) r.max = dt;
+  PROF.cur[name] = (PROF.cur[name] || 0) + dt;
+  PROF.t = now;
+}
 function frame(raw, draw = true) {
+  const pf = PROF.on;
+  if (pf) { PROF.t = performance.now(); PROF.cur = {}; PROF.start = PROF.t; }
   if (draw) fpsMon.frame(raw);
   const dt = Math.min(raw, 0.05);
   clockDt = dt;
@@ -3867,30 +4132,37 @@ function frame(raw, draw = true) {
     if (state === 'play') {
       gtime += dt;
       checkLevel();
-      updatePlayer(dt);
-      spawnEnemies(dt);
-      updateEnemies(dt);
+      updatePlayer(dt); if (pf) lap('player');
+      spawnEnemies(dt); if (pf) lap('spawn');
+      updateEnemies(dt); if (pf) lap('enemies');
       updateProjs(dt);
       updateBombs(dt);
-      updatePickups(dt);
+      updatePickups(dt); if (pf) lap('projs+pickups');
       if (state === 'play') updateHazards(dt);
       if (state === 'play') updateTraps(dt);
       if (state === 'play') updateFire(dt);
       if (state === 'play') checkBiome(dt);
+      if (pf) lap('hazards');
     }
     updateTwisters(dt);
     animMaws(clockT);
     updateLavaFx(dt);
     updateMounts(dt);
-    updateParticles(dt);
-    updateChunks(player && state !== 'menu' ? player.x : camTarget.x, player && state !== 'menu' ? player.z : camTarget.z);
-    if (state !== 'over') syncModels();
-    updateCamera(dt);
+    updateParticles(dt); if (pf) lap('fx+mounts');
+    updateChunks(player && state !== 'menu' ? player.x : camTarget.x, player && state !== 'menu' ? player.z : camTarget.z); if (pf) lap('chunks');
+    if (state !== 'over') syncModels(); if (pf) lap('sync');
+    updateCamera(dt); if (pf) lap('camera+ground');
   }
-  updateHUD(dt);
-  if (!draw) return;
-  renderer.render(scene, camera);
-  renderPreview(dt);
+  updateHUD(dt); if (pf) lap('hud+minimap');
+  if (draw) {
+    renderer.render(scene, camera); if (pf) lap('render');
+    renderPreview(dt);
+  }
+  if (pf) {
+    PROF.frames++;
+    const total = performance.now() - PROF.start;
+    if (total > PROF.worst) { PROF.worst = total; PROF.worstAt = Object.entries(PROF.cur).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k, v]) => `${k} ${v.toFixed(1)}`).join(', '); }
+  }
 }
 
 // Dev check for flicker (z-fighting): in every hero, hunter and creature model, find pairs of
@@ -3933,7 +4205,7 @@ function checkFlicker() {
 // Debug hooks for testing in the console
 window.epic = {
   get state() { return state; }, get player() { return player; }, enemies, mounts, projs,
-  setTime: (t) => { gtime = t; }, checkFlicker, VXJ, firewalls, advance: (secs, fps = 60) => { for (let i = 0; i < secs * fps; i++) frame(1 / fps, false); }, LAVA, hero, selectChar, gfx, applyQuality, quality: () => qName, fpsMon, paintGround, addMount, shoot: (a) => shoot(a), twisters, biomeKind, chunks, addTwister,
+  setTime: (t) => { gtime = t; }, PERF, genChunk, buildChunk, lavaSheet, grassField, mergeDeep, buildObstacles, rebuildChunks: () => { for (const c of [...built]) unbuildChunk(c); buildQ.length = 0; for (const c of chunks.values()) c.queued = false; lastChunkKey = ''; }, renderer, prof: PROF, frame: (dt) => frame(dt, true), checkFlicker, VXJ, firewalls, advance: (secs, fps = 60) => { for (let i = 0; i < secs * fps; i++) frame(1 / fps, false); }, LAVA, hero, selectChar, gfx, applyQuality, quality: () => qName, fpsMon, paintGround, addMount, shoot: (a) => shoot(a), twisters, biomeKind, chunks, addTwister,
   CAM, makeModel, scene, addPickup, pickups,
   get render() { return { calls: renderer.info.render.calls, tris: renderer.info.render.triangles }; },
   barricades, snares, setBlockade, bombs, lavaAt, lavaF, biomeB, setLevelT: (t) => { trapT = t; },
