@@ -38,6 +38,7 @@ The gameplay numbers are near the top of `game.js`:
 - `TRAPS`: when and how often hunters set barricades and snares, how far ahead, and how much they hurt
 - `SHOTS`: arrow and spell speeds, homing
 - `CHARACTERS`: the heroes (look, health, foot speed, weapons, ability); `ABILITIES`: what each ability does and its cooldown
+- `ICE_WAVE`: timing of Freya's freeze wave (how fast it spreads, how long the border shows, how long it fades)
 - `BADGES`: the badge list (add one there, then call `award('id')` where it's earned)
 - `WEAPONS`, `SIDEARMS`: weapon stats (damage, cooldown, range, pierce, blast, fan)
 - `LV_T`: seconds at which each threat level starts

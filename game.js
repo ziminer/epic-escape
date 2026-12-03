@@ -2063,6 +2063,8 @@ function clearWorld() {
   firewalls.length = 0;
   for (const n of novas) scene.remove(n.g);
   novas.length = 0;
+  for (const w of iceWaves) scene.remove(w.g);
+  iceWaves.length = 0;
   for (const list of [mounts, enemies, projs, pickups, twisters, snares, bombs]) {
     for (const e of list) { scene.remove(e.rig ? e.rig.g : e.g); if (e.bar) scene.remove(e.bar.g); }
     list.length = 0;
@@ -2258,14 +2260,70 @@ function useAbility() {
     sfx('warcry');
   } else if (kind === 'freeze') {
     shake = Math.min(1, shake + 0.3);
-    for (let i = 0; i < 36; i++) { const a = (i / 36) * TAU; burst(p.x + Math.cos(a) * 1.2, 0.5 + p.y, p.z + Math.sin(a) * 1.2, i % 2 ? '#dff6ff' : '#9fe0ff', 1, 12, 0.2, 0.8, 0.7); }
-    for (const e of enemies) if (hyp(e.x - p.x, e.z - p.z) < A.r + unitR(e)) freezeEnemy(e, A.time);
-    for (const pr of [...projs]) if (!pr.friendly && hyp(pr.x - p.x, pr.z - p.z) < A.r) { burst(pr.x, pr.y, pr.z, '#dff6ff', 6, 2); removeEntity(projs, pr); }
-    for (const b of [...bombs]) if (hyp(b.x - p.x, b.z - p.z) < A.r) { burst(b.orb.position.x, b.orb.position.y, b.orb.position.z, '#dff6ff', 10, 3); removeEntity(bombs, b); b.ring.material.dispose(); b.fill.material.dispose(); }
+    for (let i = 0; i < 24; i++) { const a = (i / 24) * TAU; burst(p.x + Math.cos(a) * 0.8, 0.6 + p.y, p.z + Math.sin(a) * 0.8, i % 2 ? '#dff6ff' : '#9fe0ff', 1, 5, 0.22, 2, 0.5); }
+    startIceWave(p.x, p.z, A.r, A.time); // hunters, shots and bombs freeze as the wave reaches them
     sfx('freeze');
   }
   p.abilCd = A.cd;
   award('ability');
+}
+
+// Freeze: a ring of frost sweeps out to the edge of the area (freezing hunters, shots and spell-bombs
+// the moment it reaches them), leaving an icy sheen on the ground and a glowing border that marks the
+// edge for a moment before everything fades.
+const ICE_WAVE = { grow: 0.55, hold: 1.1, fade: 0.8 }; // seconds: wave travel, border shown, fade out
+const ICE_RING_GEO = new THREE.RingGeometry(0.9, 1, 96).rotateX(-Math.PI / 2);
+const ICE_EDGE_GEO = new THREE.RingGeometry(0.975, 1, 128).rotateX(-Math.PI / 2);
+const ICE_DISC_GEO = new THREE.CircleGeometry(1, 96).rotateX(-Math.PI / 2);
+const iceWaves = [];
+function startIceWave(x, z, r, time) {
+  const g = new THREE.Group();
+  g.position.set(x, 0, z);
+  const front = at(new THREE.Mesh(ICE_RING_GEO, additive('#bfefff', 0.9)), 0, 0.14, 0, g);
+  const glow = at(new THREE.Mesh(ICE_RING_GEO, additive('#6fc8ff', 0.35)), 0, 0.12, 0, g); // soft halo behind the front
+  const sheen = at(new THREE.Mesh(ICE_DISC_GEO, new THREE.MeshBasicMaterial({ color: '#cfeeff', transparent: true, opacity: 0, depthWrite: false })), 0, 0.1, 0, g);
+  const edge = at(new THREE.Mesh(ICE_EDGE_GEO, additive('#e8f8ff', 0)), 0, 0.16, 0, g);
+  edge.scale.setScalar(r);
+  for (const m of [front, glow, sheen, edge]) m.renderOrder = 9;
+  scene.add(g);
+  iceWaves.push({ x, z, r, time, t: 0, g, front, glow, sheen, edge, hit: new Set() });
+}
+function updateIceWaves(dt) {
+  const W = ICE_WAVE;
+  for (const w of [...iceWaves]) {
+    w.t += dt;
+    const k = Math.min(1, w.t / W.grow), ease = 1 - (1 - k) * (1 - k); // fast out, slowing at the edge
+    const rad = Math.max(0.3, w.r * ease);
+    // the travelling wavefront
+    w.front.scale.setScalar(rad);
+    w.glow.scale.setScalar(rad * 1.04);
+    w.front.material.opacity = 0.9 * (k < 1 ? 1 : Math.max(0, 1 - (w.t - W.grow) / 0.25));
+    w.glow.material.opacity = 0.35 * (k < 1 ? 1 : Math.max(0, 1 - (w.t - W.grow) / 0.25));
+    // the frosted ground behind it, and the border once the wave arrives
+    const fadeK = Math.max(0, 1 - Math.max(0, w.t - W.grow - W.hold) / W.fade);
+    w.sheen.scale.setScalar(rad);
+    w.sheen.material.opacity = 0.16 * fadeK;
+    w.edge.material.opacity = (k < 1 ? 0.35 * k : 0.75 + Math.sin(w.t * 9) * 0.15) * fadeK;
+    if (k < 1) {
+      // ice shards thrown off along the front
+      for (let i = 0; i < 10; i++) {
+        const a = Math.random() * TAU;
+        burst(w.x + Math.cos(a) * rad, 0.25, w.z + Math.sin(a) * rad, Math.random() < 0.5 ? '#ffffff' : '#9fe0ff', 1, 2.5, 0.16, 3, 0.45);
+      }
+      // freeze whatever the front has reached
+      for (const e of enemies) if (!w.hit.has(e) && hyp(e.x - w.x, e.z - w.z) < rad + unitR(e)) { w.hit.add(e); freezeEnemy(e, w.time); }
+      for (const pr of [...projs]) if (!pr.friendly && hyp(pr.x - w.x, pr.z - w.z) < rad) { burst(pr.x, pr.y, pr.z, '#dff6ff', 6, 2); removeEntity(projs, pr); }
+      for (const b of [...bombs]) if (hyp(b.x - w.x, b.z - w.z) < rad) { burst(b.orb.position.x, b.orb.position.y, b.orb.position.z, '#dff6ff', 10, 3); removeEntity(bombs, b); b.ring.material.dispose(); b.fill.material.dispose(); }
+    } else if (w.t - W.grow < dt * 1.5) {
+      // a burst of frost all round the border as the wave lands
+      for (let i = 0; i < 48; i++) { const a = (i / 48) * TAU; burst(w.x + Math.cos(a) * w.r, 0.3, w.z + Math.sin(a) * w.r, i % 2 ? '#e8f8ff' : '#9fe0ff', 1, 1.5, 0.2, 2, 0.8); }
+    }
+    if (w.t > W.grow + W.hold + W.fade) {
+      scene.remove(w.g);
+      for (const m of [w.front, w.glow, w.sheen, w.edge]) m.material.dispose();
+      iceWaves.splice(iceWaves.indexOf(w), 1);
+    }
+  }
 }
 
 // Bladestorm: while spinning, slash everyone in reach a few times a second and cut down shots
@@ -4334,6 +4392,7 @@ function frame(raw, draw = true) {
       if (state === 'play') updateTraps(dt);
       if (state === 'play') updateFire(dt);
       if (state === 'play') updateNovas(dt);
+      if (state === 'play') updateIceWaves(dt);
       if (state === 'play' && (badgeT -= dt) <= 0) { badgeT = 1; noteProgress(); }
       if (state === 'play') checkBiome(dt);
       if (pf) lap('hazards');
