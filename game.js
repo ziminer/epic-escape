@@ -54,13 +54,15 @@ const FOOT = { speed: 6.0, accel: 50, r: 0.45 }; // speed is set per character
 const REIN = { angle: 2.2, brake: 1.6 };
 
 // Rideable creatures. Anyone (hero or enemy) can ride any of them.
+// flyAbility: when the hero rides it, it walks, and [Shift] takes off for `dur` s, then `cd` s before it can again
 // turn: max turning rate at full speed (radians/second; none = turns freely). Slower creatures pivot faster.
 // w = how often it roams wild; wolves and gargoyles only arrive under enemy riders (steal them!).
 // ram = damage dealt when the hero charges into a hunter at full speed (scales with speed; griffins can't ram).
 const MT = {
   horse:   { name: 'Moonmane Horse', plural: 'Horses',      speed: 11.6, accel: 19, hp: 90,  r: 0.85, w: 5, ram: 22 },
   boar:    { name: 'War Boar',       plural: 'War Boars',   speed: 8.2,  accel: 14, hp: 170, r: 0.95, w: 3, ram: 34, smash: true, turn: 1.5 },
-  griffin: { name: 'Griffin',        plural: 'Griffins',    speed: 10.2, accel: 17, hp: 70,  r: 0.85, w: 1, ram: 0, fly: true },
+  griffin: { name: 'Griffin',        plural: 'Griffins',    speed: 10.2, accel: 17, hp: 70,  r: 0.85, w: 1, ram: 0, fly: true, flyAbility: { dur: 10, cd: 10 } },
+  bat:     { name: 'Giant Bat',      plural: 'Giant Bats',  speed: 10.6, accel: 18, hp: 55,  r: 0.8,  w: 0, ram: 0, fly: true, flyAbility: { dur: 10, cd: 10 } },
   wolf:    { name: 'Dire Wolf',      plural: 'Dire Wolves', speed: 10.8, accel: 21, hp: 60,  r: 0.7,  w: 0, ram: 16 },
   gargoyle: { name: 'Gargoyle',      plural: 'Gargoyles',   speed: 11.4, accel: 13, hp: 190, r: 1.05, w: 0, ram: 44, fly: true }, // living stone: tough, hits hardest
 };
@@ -100,16 +102,20 @@ const SHOTS = {
 const ET = {
   goblin: { name: 'Goblin Archers', one: 'Goblin Archer', lvl: 1, hp: 20,  speed: 6.2, dmg: 5,  r: 0.4,  w: 10, weapon: 'bow',   shot: 'arrow', sdmg: 6,  range: 13, cd: [1.6, 2.4], aim: 0.45, ride: 'wolf' },
   orc:    { name: 'Orc Hunters',    one: 'Orc Hunter',    lvl: 2, hp: 110, speed: 5.6, dmg: 14, r: 0.7,  w: 8,  weapon: 'bow',   shot: 'heavy', sdmg: 14, range: 14, cd: [2.4, 3.2], aim: 0.6,  ride: 'boar', rammer: true, ramDmg: 16 },
-  mage:   { name: 'Dark Mages',     one: 'Dark Mage',     lvl: 3, hp: 45,  speed: 6.0, dmg: 6,  r: 0.45, w: 3,  weapon: 'staff', shot: 'hex',   sdmg: 14, range: 16, cd: [2.0, 3.0], aim: 0.6,  ride: 'griffin', bomber: true, bomb: { dmg: 16, r: 2.2, fall: 1.1, cd: [2.2, 3.2], orbit: 6 } },
+  mage:   { name: 'Dark Mages',     one: 'Dark Mage',     lvl: 3, hp: 45,  speed: 6.0, dmg: 6,  r: 0.45, w: 3,  weapon: 'staff', shot: 'hex',   sdmg: 14, range: 16, cd: [2.0, 3.0], aim: 0.6,  ride: 'bat', bomber: true, bomb: { dmg: 16, r: 2.2, fall: 1.1, cd: [2.2, 3.2], orbit: 6 } },
   knight: { name: 'Dark Knights',   one: 'Dark Knight',   lvl: 4, hp: 150, speed: 7.0, dmg: 16, r: 0.6,  w: 4,  weapon: 'crossbow', shot: 'bolt', sdmg: 12, range: 15, cd: [1.5, 2.2], aim: 0.4, ride: 'horse', rammer: true, ramDmg: 14 },
-  wraith: { name: 'Wraiths',        one: 'Wraith',        lvl: 5, hp: 55,  speed: 7.6, dmg: 10, r: 0.5,  w: 3,  weapon: 'staff', shot: 'soul',  sdmg: 10, range: 14, cd: [1.6, 2.4], aim: 0.4,  ride: 'gargoyle', ghost: true, hover: 0.35, saddleShot: true, slow: { t: 0.5, k: 0.65 } },
+  wraith: { name: 'Wraiths',        one: 'Wraith',        lvl: 5, hp: 55,  speed: 7.6, dmg: 10, r: 0.5,  w: 3,  weapon: 'staff', shot: 'soul',  sdmg: 10, range: 14, cd: [1.6, 2.4], aim: 0.4,  ride: 'gargoyle', ghost: true, hover: 0.35, saddleShot: true, slow: { t: 0.5, k: 0.65 }, blink: true },
   // beast: no rider, no mount; it flies by itself at `hover` and attacks with `breath` (see DRAGON)
-  dragon: { name: 'Dragons',        one: 'Dragon',        lvl: 6, hp: 340, speed: 7.8, dmg: 18, r: 1.5,  w: 2,  weapon: 'none',  shot: null,    sdmg: 0,  range: 14, cd: [3.6, 5.0], aim: 0.9,  beast: true, fly: true, hover: 4.4 },
+  dragon: { name: 'Dragons',        one: 'Dragon',        lvl: 6, hp: 340, speed: 7.8, dmg: 18, r: 1.5,  w: 2,  weapon: 'none',  shot: null,    sdmg: 0,  range: 18, cd: [2.6, 3.6], aim: 0.55, beast: true, fly: true, hover: 4.4 },
 };
 // Dragons (final threat level): at most `max` at once. They breathe a line of fire `len` long toward
 // the hero; it lands as `segs` burning patches that stay alight for `burn` seconds and scorch anyone
 // on the ground passing through them (`dmg` every `tick` seconds). `loot`: coins dropped on death.
-const DRAGON = { max: 2, len: 14, segs: 12, spread: 0.45, burn: 5, r: 1.05, dmg: 8, tick: 0.45, loot: 6 };
+// Wraiths blink: every `cd` seconds, when within `range` of the hero, a wraith (and its gargoyle)
+// vanishes and reappears `near` units from the hero. A frost ring marks the spot and after `warn` seconds
+// an ice blast of radius `r` goes off there: `dmg` damage and slowed to `slow.k` speed for `slow.t` s.
+const WRAITH = { cd: [4.5, 6.5], range: 22, near: [2, 3.5], warn: 0.75, r: 4, dmg: 12, slow: { t: 1.5, k: 0.5 } };
+const DRAGON = { max: 2, len: 22, segs: 18, sweep: 0.25, lead: 0.35, burn: 5, r: 1.05, dmg: 8, tick: 0.45, loot: 6 }; // sweep: seconds for the fire to reach full length
 const ET_LIST = Object.keys(ET);
 const LV_T = [0, 25, 55, 90, 135, 190];
 // Orc boar riders: from this threat level, keep at least `min` charging at you; slow boars spawn within `spread` radians of your heading
@@ -989,6 +995,24 @@ function buildModel(type, look) {
       saddle(r, 0.48, 0.62, '#6b3d1c', '#8a2a22', '#c9a227');
       addWings(r, 0.25, r.seat - 0.05, 1.5, 0.75, '#efe3c6');
       plainEyes(r, 0.25, 0.1, 0.17, 0.07);
+      break;
+    }
+    case 'bat': {
+      // a giant bat: dark fur, pug snout, tall ears, glowing red eyes, huge membrane wings
+      const fur = '#3a2e38', dark = '#251d24';
+      r = quad({ len: 1.25, legH: 0.42, bodyH: 0.6, width: 0.62, body: fur, legs: dark, belly: '#5a4652', chest: shade(fur, 0.08), feet: '#151015', head: fur, snout: '#4a3a44', headL: 0.42, headH: 0.42, headW: 0.44, headUp: 0.35, tail: dark, tailL: 0.3, tailSeg: 1, tailDroop: 0.5, claws: true });
+      for (const s of [-1, 1]) {
+        const e = at(new THREE.Group(), -0.02, 0.2, s * 0.14, r.head);
+        e.rotation.x = s * -0.25;
+        vx(e, 0.1, 0.34, 0.14, fur, 0, 0.17, 0);                       // tall ears
+        vx(e, 0.04, 0.24, 0.08, '#8a5a6a', 0.04, 0.17, 0, false);       // pink inner ear
+        vx(r.head, 0.04, 0.06, 0.04, '#f2ead2', 0.42, -0.16, s * 0.06, false); // fangs
+      }
+      vx(r.head, 0.08, 0.12, 0.2, '#2a1f28', 0.38, -0.02, 0, false);     // pug nose
+      vx(r.root, 0.4, 0.3, 0.68, shade(fur, 0.12), 0.45, r.by + 0.16, 0); // furry ruff
+      saddle(r, 0.42, 0.58, '#2a1a2a', '#3b1d52', '#c070ff');
+      addWings(r, 0.2, r.seat - 0.05, 2.1, 0.95, '#2e2430', true);
+      eyes(r, 0.24, 0.06, 0.12, '#ff3b4a', 0.07);
       break;
     }
     case 'dragon': {
@@ -2025,7 +2049,7 @@ function newPlayer() {
   rig.g.traverse((o) => { if (o.material) o.material = Array.isArray(o.material) ? o.material.map((m) => m.clone()) : o.material.clone(); });
   scene.add(rig.g);
   const C = CHAR();
-  return { x: 0, z: 0, vx: 0, vz: 0, face: -Math.PI / 2, hp: C.hp, maxhp: C.hp, abilCd: 0, abilT: 0, lastX: 0, lastZ: 0, noAbilT: 0, invisMsgT: 0, stormTick: 0, ghost: 0, lastMountRig: null, mount: null, atkCd: 0, swing: 0, swingDir: 0, aimT: 0, aimDir: 0, dashCd: 0, dashT: 0, inv: 0, phase: 0, y: 0, noAtkT: 0, webT: 0, webImm: 0, stunT: 0, tornCd: 0, knockT: 0, spikeT: 0, trapMsgT: 0, holdBy: '', rig };
+  return { x: 0, z: 0, vx: 0, vz: 0, face: -Math.PI / 2, hp: C.hp, maxhp: C.hp, abilCd: 0, abilT: 0, lastX: 0, lastZ: 0, noAbilT: 0, invisMsgT: 0, stormTick: 0, ghost: 0, lastMountRig: null, flyT: 0, flyCd: 0, mount: null, atkCd: 0, swing: 0, swingDir: 0, aimT: 0, aimDir: 0, dashCd: 0, dashT: 0, inv: 0, phase: 0, y: 0, noAtkT: 0, webT: 0, webImm: 0, stunT: 0, tornCd: 0, knockT: 0, spikeT: 0, trapMsgT: 0, holdBy: '', rig };
 }
 
 function clearWorld() {
@@ -2037,6 +2061,8 @@ function clearWorld() {
   barricades.length = 0; trapT = 8;
   for (const f of firewalls) scene.remove(f.g);
   firewalls.length = 0;
+  for (const n of novas) scene.remove(n.g);
+  novas.length = 0;
   for (const list of [mounts, enemies, projs, pickups, twisters, snares, bombs]) {
     for (const e of list) { scene.remove(e.rig ? e.rig.g : e.g); if (e.bar) scene.remove(e.bar.g); }
     list.length = 0;
@@ -2066,7 +2092,14 @@ function limitTurn(u, wx, wz, turn, top, dt) {
   const a = cur + Math.sign(d) * max;
   return [Math.cos(a) * wl, Math.sin(a) * wl];
 }
-function flying(u) { return !!(u.mount && MT[u.mount.type].fly && !u.landed) || (u !== player && !!(ET[u.type] && ET[u.type].fly)); }
+function flying(u) {
+  if (u.mount) {
+    const S = MT[u.mount.type];
+    if (!S.fly || u.landed) return false;
+    return u === player && S.flyAbility ? u.flyT > 0 : true; // the hero's griffin or bat only flies on [Shift]
+  }
+  return u !== player && !!(ET[u.type] && ET[u.type].fly);
+}
 const playerR = () => unitR(player);
 
 // ======================================================================
@@ -2292,7 +2325,8 @@ function mountTip(type) {
   return {
     horse: 'Swift but fragile. Ram hunters at a gallop!',
     boar: 'Tough as stone. Smash through trees and ram hunters hard!',
-    griffin: 'Soar over forests, rocks, water and Gloom Maws! (Too light to ram.)',
+    griffin: '[Shift] to take off and soar for 10s over forests, rocks, water and Gloom Maws! (Too light to ram.)',
+    bat: 'A stolen giant bat! [Shift] to take off for 10s. (Too light to ram.)',
     wolf: 'A stolen dire wolf. Quick and nimble, with a light ram.',
     gargoyle: 'A stolen gargoyle! Living stone that flies, and rams harder than anything.',
   }[type] + ' (Dismount to shoot.)';
@@ -2310,8 +2344,18 @@ function nearestMount(maxD) {
 
 function dash() {
   const p = player;
-  if (p.dashCd > 0) return;
+  if (p.dashCd > 0 && !(p.mount && MT[p.mount.type].flyAbility)) return;
   if (p.webT > 0) { p.webT = 0; burst(p.x, 0.6, p.z, '#f4f4ee', 12, 4, 0.12, 2); sfx('tear'); } // tear free
+  const FA = p.mount && MT[p.mount.type].flyAbility;
+  if (FA) {
+    // a griffin or bat takes off for a while; [Shift] again lands early
+    if (p.flyT > 0) { p.flyT = 0.01; return; }
+    if (p.flyCd > 0) return;
+    p.flyT = FA.dur;
+    sfx('gallop');
+    burst(p.x, 0.3, p.z, '#efe3c6', 16, 5, 0.22, 3);
+    return;
+  }
   sfx(p.mount ? 'gallop' : 'dash');
   if (p.mount) {
     p.dashT = 0.8;
@@ -2561,6 +2605,9 @@ function updateProjs(dt) {
 function updatePlayer(dt) {
   const p = player, m = p.mount, S = m ? MT[m.type] : FOOT;
   const [ix, iz, has] = inputDir();
+  // flight timer for a griffin or bat: when it runs out, land and start the cooldown
+  if (p.flyT > 0) { p.flyT -= dt; if (p.flyT <= 0 || !m || !MT[m.type].flyAbility) { p.flyT = 0; p.flyCd = MT.griffin.flyAbility.cd; } }
+  else p.flyCd = (p.flyCd || 0) - dt;
   p.dashCd -= dt; p.dashT -= dt; p.atkCd -= dt; p.swing -= dt; p.inv -= dt; p.aimT -= dt; p.noAtkT -= dt;
   p.webT -= dt; p.webImm -= dt; p.stunT -= dt; p.tornCd -= dt; p.knockT -= dt; p.spikeT -= dt; p.trapMsgT -= dt;
   p.abilCd -= dt; p.abilT -= dt; p.noAbilT -= dt; p.invisMsgT -= dt;
@@ -2806,6 +2853,56 @@ function updateBombs(dt) {
   }
 }
 
+// ---------- Wraith blink + ice blast ----------
+const novas = [];
+const NOVA_RING = new THREE.MeshBasicMaterial({ color: '#9fe0ff', transparent: true, opacity: 0.8, depthWrite: false });
+const NOVA_FILL = new THREE.MeshBasicMaterial({ color: '#4fb6e8', transparent: true, opacity: 0.12, depthWrite: false });
+function wraithBlink(e, dt) {
+  const p = player, W = WRAITH;
+  if (e.blinkCd === undefined) e.blinkCd = rand(1.5, W.cd[1]);
+  e.blinkCd -= dt;
+  if (e.blinkCd > 0 || hyp(p.x - e.x, p.z - e.z) > W.range) return;
+  // find clear ground near the hero (not lava, water, trees or a Gloom Maw)
+  let spot = null;
+  for (let i = 0; i < 12 && !spot; i++) {
+    const a = Math.random() * TAU, d = rand(W.near[0], W.near[1]), x = p.x + Math.cos(a) * d, z = p.z + Math.sin(a) * d;
+    if (!lavaAt(x, z) && !inWater(x, z) && !nearMaw(x, z, 2) && !nearObs(x, z).some((o) => !o.dead && hyp(o.x - x, o.z - z) < o.r + 1.2)) spot = [x, z];
+  }
+  e.blinkCd = rand(W.cd[0], W.cd[1]);
+  if (!spot) return;
+  burst(e.x, 1.2 + e.y, e.z, '#bff7f4', 22, 4, 0.2, 2, 0.6); // vanish
+  e.x = spot[0]; e.z = spot[1]; e.vx = e.vz = 0;
+  e.face = Math.atan2(p.z - e.z, p.x - e.x);
+  if (e.mount) { e.landed = true; e.y = 0; const m = e.mount; m.x = e.x; m.z = e.z; m.y = 0; m.vx = m.vz = 0; }
+  e.aimT = 0;
+  burst(e.x, 1.2, e.z, '#bff7f4', 22, 4, 0.2, 2, 0.6); // appear
+  sfx('blink', { d: dP(e.x, e.z) });
+  const g = new THREE.Group();
+  const ring = at(new THREE.Mesh(BOMB_RING, NOVA_RING), e.x, 0.09, e.z, g), fill = at(new THREE.Mesh(BOMB_FILL, NOVA_FILL), e.x, 0.08, e.z, g);
+  ring.scale.setScalar(W.r); fill.scale.setScalar(W.r); ring.renderOrder = fill.renderOrder = 8;
+  scene.add(g);
+  novas.push({ x: e.x, z: e.z, t: 0, g, ring, by: ET[e.type].one });
+}
+function updateNovas(dt) {
+  const p = player, W = WRAITH;
+  for (const n of [...novas]) {
+    n.t += dt;
+    const k = Math.min(1, n.t / W.warn);
+    n.ring.scale.setScalar(W.r * (1 + Math.sin(n.t * 20) * 0.03));
+    if (Math.random() < dt * 25) { const a = Math.random() * TAU, r = Math.random() * W.r; burst(n.x + Math.cos(a) * r, 0.2, n.z + Math.sin(a) * r, '#dff6ff', 1, 0.5, 0.1, 1.5, 0.4); }
+    if (k < 1) continue;
+    // the blast: a burst of frost and shards
+    for (let i = 0; i < 24; i++) { const a = (i / 24) * TAU; burst(n.x + Math.cos(a) * W.r * 0.5, 0.4, n.z + Math.sin(a) * W.r * 0.5, i % 2 ? '#dff6ff' : '#9fe0ff', 1, 7, 0.18, 2.5, 0.6); }
+    sfx('freeze', { d: hyp(p.x - n.x, p.z - n.z), vol: 0.7 });
+    if (hyp(p.x - n.x, p.z - n.z) < W.r + playerR() * 0.5) {
+      if (p.inv <= 0) { p.slowT = W.slow.t; p.slowK = W.slow.k; }
+      hurtPlayer(W.dmg, n.by);
+    }
+    scene.remove(n.g);
+    novas.splice(novas.indexOf(n), 1);
+  }
+}
+
 // ---------- Dragon fire ----------
 const firewalls = [];
 const FLAME_GEO = new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0);
@@ -2814,7 +2911,9 @@ const SCORCH_MAT = new THREE.MeshBasicMaterial({ color: '#1a1210', transparent: 
 function startBreath(e) {
   const p = player;
   // aim where the hero will be, and lay the line across their path
-  const lead = 0.5, tx = p.x + p.vx * lead, tz = p.z + p.vz * lead;
+  // lead the hero by how long the fire takes to reach them, so a galloping rider can't just outpace it
+  const d = hyp(p.x - e.x, p.z - e.z), lead = DRAGON.lead + DRAGON.sweep * Math.min(1, d / DRAGON.len);
+  const tx = p.x + p.vx * lead, tz = p.z + p.vz * lead;
   const dir = Math.atan2(tz - e.z, tx - e.x);
   e.breath = { dir, t: 0, n: 0, x0: e.x + Math.cos(dir) * 1.5, z0: e.z + Math.sin(dir) * 1.5 };
   sfx('breath', { d: dP(e.x, e.z) });
@@ -2825,7 +2924,7 @@ function breathStep(e, dt) {
   e.face = B.dir;
   const mouthX = e.x + Math.cos(B.dir) * 2.2, mouthZ = e.z + Math.sin(B.dir) * 2.2, mouthY = e.y + 1.4;
   // the stream: sparks pouring from the jaws to where the fire is landing
-  const want = Math.min(D.segs, Math.floor(B.t / 0.45 * D.segs) + 1);
+  const want = Math.min(D.segs, Math.floor(B.t / D.sweep * D.segs) + 1);
   while (B.n < want) {
     const k = (B.n + 0.5) / D.segs, x = B.x0 + Math.cos(B.dir) * D.len * k, z = B.z0 + Math.sin(B.dir) * D.len * k;
     if (!lavaAt(x, z)) addFire(x, z);
@@ -2902,6 +3001,7 @@ function updateEnemies(dt) {
     e.webT -= dt; e.webImm -= dt; e.stunT -= dt; e.tornCd -= dt;
     if (e.frozenT > 0) { e.frozenT -= dt; if (e.frozenT <= 0) thaw(e); }
     const frozen = e.frozenT > 0;
+    if (T.blink && !frozen && e.stunT <= 0 && !abilOn('invis')) wraithBlink(e, dt);
     // Smoke Veil: hunters lose sight of the hero and search around where they vanished
     // Invisible hero: hunters can't see or follow, and search around where they vanished
     const veil = abilOn('invis');
@@ -3704,7 +3804,11 @@ function updateHUD(dt) {
   } else mb.classList.add('hidden');
   const dashEl = $('dashTxt');
   const dashName = p.mount ? 'Gallop' : 'Dash';
-  if (p.dashCd <= 0) { dashEl.textContent = `${dashName} ready`; dashEl.classList.add('ready'); }
+  if (p.mount && MT[p.mount.type].flyAbility) {
+    if (p.flyT > 0) { dashEl.textContent = `Flying ${p.flyT.toFixed(1)}s · [Shift] land`; dashEl.classList.add('ready'); }
+    else if (p.flyCd > 0) { dashEl.textContent = `Fly ${p.flyCd.toFixed(1)}s`; dashEl.classList.remove('ready'); }
+    else { dashEl.textContent = '[Shift] Fly ready'; dashEl.classList.add('ready'); }
+  } else if (p.dashCd <= 0) { dashEl.textContent = `${dashName} ready`; dashEl.classList.add('ready'); }
   else { dashEl.textContent = `${dashName} ${p.dashCd.toFixed(1)}s`; dashEl.classList.remove('ready'); }
   const A = ABIL(), abEl = $('abilTxt');
   if (p.abilT > 0) { abEl.textContent = `${A.name} ${p.abilT.toFixed(1)}s`; abEl.classList.add('ready'); }
@@ -3725,6 +3829,7 @@ function updateHUD(dt) {
     if (p.webT > 0) hint = p.holdBy === 'snare' ? 'Snared! [Shift] to wrench free' : 'Caught in a web! [Shift] to tear free';
     else if (p.trapMsgT > 0) hint = 'The hunters have barricaded the way ahead!';
     else if (mawNear) hint = "A Gloom Maw! Don't touch it.";
+    else if (p.mount && flying(p) && p.flyT > 0 && p.flyT < 2.5 && lavaAt(p.x, p.z)) hint = `Landing in ${p.flyT.toFixed(1)}s! Get over solid ground!`;
     else if (p.mount && flying(p) && lavaAt(p.x, p.z)) hint = "Lava below! Don't dismount here.";
     else if (near) hint = `[E] Ride the ${MT[near.type].name}`;
     else if (p.noAbilT > 0) hint = `Dismount with [E] to use ${ABIL().name}`;
@@ -4141,6 +4246,7 @@ function frame(raw, draw = true) {
       if (state === 'play') updateHazards(dt);
       if (state === 'play') updateTraps(dt);
       if (state === 'play') updateFire(dt);
+      if (state === 'play') updateNovas(dt);
       if (state === 'play') checkBiome(dt);
       if (pf) lap('hazards');
     }

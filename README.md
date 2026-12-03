@@ -1,6 +1,6 @@
 # Epic Escape
 
-An endless 3D fantasy escape game for the browser. Flee goblin archers, orc hunters, dark mages, dark knights and wraiths, some riding dire wolves, boars, horses, griffins or gargoyles, plus riderless dragons at the end. Pick one of five heroes, each with their own weapons and ability. Ride to escape (and ram hunters at speed), or dismount to fight. Cross greenwood, desert and gloomwood, each with its own hazard: spiderwebs, dust devils and Gloom Maws.
+An endless 3D fantasy escape game for the browser. Flee goblin archers, orc hunters, dark mages, dark knights and wraiths, some riding dire wolves, boars, horses, griffins, giant bats or gargoyles, plus riderless dragons at the end. Pick one of five heroes, each with their own weapons and ability. Ride to escape (and ram hunters at speed), or dismount to fight. Cross greenwood, desert and gloomwood, each with its own hazard: spiderwebs, dust devils and Gloom Maws.
 
 ## Run it
 Start a local web server from this folder. Browsers block ES modules from `file://`, so opening `index.html` directly won't work.
@@ -31,6 +31,7 @@ The gameplay numbers are near the top of `game.js`:
 - `LAVA_B`, `LAVA`: where the lava starts inside the Burning Wastes, river width (and minimum width) and layout, how often rock causeways cut the rivers (`gap`), lava lakes, and how wavy and ragged the shores are (`warp`, `rough`, `fine`). Lava is wherever `lavaF` > 0; the drawn lava and the deadly lava always use that same line
 - `HAZ`: spiderweb, dust devil and Gloom Maw strength
 - `ORC_HUNT`: how many orc boar riders are kept in the chase, and from which threat level
+- `WRAITH`: how often wraiths teleport, how close to you they land, and their ice blast
 - `DRAGON`: dragon count, fire-line length, how long the fire walls burn and how much they hurt (dragon stats are in `ET.dragon`)
 - `RETIRE`: how far away a hunter must be before it can drop out to make room for a hunter type that's missing from the hunt
 - `PURSUIT`: when hunters left behind give up, and how often new ones spawn ahead of you

@@ -119,6 +119,7 @@ const SFX = {
   frost:    (o, t) => { tone(o, t, { type: 'sine', f: 1400, f2: 700, dec: 0.15, vol: 0.1 }); noise(o, t, { type: 'highpass', f: 4000, dec: 0.12, vol: 0.12 }); },
   roar:     (o, t) => { for (const dt of [-14, 0, 12]) tone(o, t, { type: 'sawtooth', f: 95, f2: 55, a: 0.12, dec: 1.1, vol: 0.13, detune: dt, filt: 700 }); noise(o, t, { type: 'lowpass', f: 600, f2: 200, a: 0.1, dec: 1.0, vol: 0.35 }); },
   breath:   (o, t) => { noise(o, t, { type: 'bandpass', f: 500, f2: 1600, q: 0.7, a: 0.08, dec: 0.9, vol: 0.5 }); noise(o, t + 0.1, { type: 'lowpass', f: 300, dec: 0.9, vol: 0.4 }); tone(o, t, { type: 'sawtooth', f: 70, f2: 50, a: 0.1, dec: 0.8, vol: 0.12, filt: 400 }); },
+  blink:    (o, t) => { tone(o, t, { type: 'sine', f: 1800, f2: 400, a: 0.01, dec: 0.2, vol: 0.12 }); noise(o, t, { type: 'highpass', f: 3000, f2: 7000, dec: 0.25, vol: 0.18 }); tone(o, t + 0.1, { type: 'triangle', f: 600, f2: 1400, dec: 0.2, vol: 0.08 }); },
   veil:     (o, t) => { noise(o, t, { type: 'lowpass', f: 1800, f2: 300, a: 0.03, dec: 0.8, vol: 0.4 }); tone(o, t, { type: 'sine', f: 600, f2: 200, a: 0.05, dec: 0.5, vol: 0.06 }); },
 };
 const lastPlay = {};
