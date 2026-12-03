@@ -61,8 +61,8 @@ const REIN = { angle: 2.2, brake: 1.6 };
 const MT = {
   horse:   { name: 'Moonmane Horse', plural: 'Horses',      speed: 11.6, accel: 19, hp: 90,  r: 0.85, w: 5, ram: 22 },
   boar:    { name: 'War Boar',       plural: 'War Boars',   speed: 8.2,  accel: 14, hp: 170, r: 0.95, w: 3, ram: 34, smash: true, turn: 1.5 },
-  griffin: { name: 'Griffin',        plural: 'Griffins',    speed: 10.2, accel: 17, hp: 70,  r: 0.85, w: 1, ram: 0, fly: true, flyAbility: { dur: 10, cd: 10 } },
-  bat:     { name: 'Giant Bat',      plural: 'Giant Bats',  speed: 10.6, accel: 18, hp: 55,  r: 0.8,  w: 0, ram: 0, fly: true, flyAbility: { dur: 10, cd: 10 } },
+  griffin: { name: 'Griffin',        plural: 'Griffins',    speed: 10.2, accel: 17, hp: 70,  r: 0.85, w: 1, ram: 0, fly: true, flyAbility: { dur: 10, cd: 20 } },
+  bat:     { name: 'Giant Bat',      plural: 'Giant Bats',  speed: 10.6, accel: 18, hp: 55,  r: 0.8,  w: 0, ram: 0, fly: true, flyAbility: { dur: 10, cd: 20 } },
   wolf:    { name: 'Dire Wolf',      plural: 'Dire Wolves', speed: 10.8, accel: 21, hp: 60,  r: 0.7,  w: 0, ram: 16 },
   gargoyle: { name: 'Gargoyle',      plural: 'Gargoyles',   speed: 11.4, accel: 13, hp: 190, r: 1.05, w: 0, ram: 44, fly: true }, // living stone: tough, hits hardest
 };
@@ -216,7 +216,7 @@ const TRAPS = { minLevel: 2, every: [9, 14], ahead: [24, 30], segs: [4, 7], life
 
 const HAZ = {
   web:     { hold: 1.6, slow: 0.15 },                                            // forest: stuck, dash to tear free
-  tornado: { r: 2.3, dmg: 8, fling: 15, spin: 10, stun: 0.7, speed: 2.6, n: 3, hold: 1.0, lift: 3.4, orbit: 1.3 }, // desert: sweep up, hold aloft, toss; blocks shots
+  tornado: { r: 2.3, dmg: 16, fling: 15, spin: 10, stun: 0.7, speed: 2.6, n: 3, hold: 1.0, lift: 3.4, orbit: 1.3 }, // desert: sweep up, hold aloft, toss; blocks shots
   maw:     { r: 1.25, chew: 5 },                                                 // gloomwood: touch it and you're eaten
 };
 
