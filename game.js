@@ -149,11 +149,11 @@ const DEFAULT_HERO = { skin: '#e8c39e', hair: '#6b3d1c', style: 'short', beard: 
 // dur: how long the ability lasts; foot: on foot only (abilities that attack follow the
 // no-attacking-from-the-saddle rule)
 const ABILITIES = {
-  rapid:  { name: 'Machine Gun Arrows', desc: 'For 5 seconds, fires arrows four times as fast. Hold to keep firing.', cd: 20, dur: 5, foot: true, rate: 4 },
+  rapid:  { name: 'Machine Gun Arrows', desc: 'For 5 seconds, sprays arrows all over the place, four times as fast. Hold to keep firing.', cd: 20, dur: 5, foot: true, rate: 4, spray: 1.3 },
   invis:  { name: 'Invisibility', desc: 'Turns invisible for 5 seconds. You can move (even riding) but not attack. Hunters can\'t see or follow you, and search where you vanished.', cd: 20, dur: 5 },
-  haste:  { name: 'Double Speed', desc: 'Runs (or rides) at double speed for 5 seconds.', cd: 20, dur: 5, speed: 2 },
-  storm:  { name: 'Bladestorm', desc: 'Spins for 5 seconds, slashing every hunter around and cutting down their shots. Invincible while spinning, and you can still move.', cd: 20, dur: 5, foot: true, tick: 0.25, dmg: 16, reach: 1.2, knock: 7 },
-  freeze: { name: 'Freeze', desc: 'Freezes every hunter within 10 units solid for 10 seconds, and shatters their shots and spell-bombs.', cd: 30, dur: 0, r: 10, time: 10 },
+  haste:  { name: 'Double Speed', desc: 'Runs (or rides) at double speed for 5 seconds, straight through trees, rocks and barricades.', cd: 20, dur: 5, speed: 2 },
+  storm:  { name: 'Bladestorm', desc: 'Spins for 5 seconds, slashing every hunter around and cutting down their shots. Invincible while spinning, and you can still move.', cd: 20, dur: 5, foot: true, tick: 0.25, dmg: 30, reach: 1.6, knock: 9 },
+  freeze: { name: 'Freeze', desc: 'Freezes every hunter within 18 units solid for 10 seconds, and shatters their shots and spell-bombs.', cd: 30, dur: 0, r: 18, time: 10 },
 };
 const CHARACTERS = {
   bob:    { name: 'Bob',    title: 'Archer',     hp: 100, speed: 6.0, weapon: 'bow',    sidearm: 'sword', ability: 'rapid',
@@ -2180,7 +2180,7 @@ function shoot(dir) {
   p.aimT = 0.35;
   p.aimDir = dir;
   for (const off of Wp.fan || [0]) {
-    const a = dir + off;
+    const a = dir + off + (abilOn('rapid') ? rand(-1, 1) * ABILITIES.rapid.spray : 0); // Machine Gun Arrows sprays wildly
     const sx = p.x + Math.cos(a) * 0.6, sz = p.z + Math.sin(a) * 0.6;
     const pr = fireProjectile(Wp.shot, true, sx, sz, p.y + 1.2, a, Wp.dmg, null, Wp.life);
     pr.knock = Wp.knock; pr.pierce = Wp.pierce || 0; pr.blast = Wp.blast || null; pr.chill = Wp.chill || 0; pr.hits = [];
@@ -2265,6 +2265,7 @@ function useAbility() {
     sfx('freeze');
   }
   p.abilCd = A.cd;
+  award('ability');
 }
 
 // Bladestorm: while spinning, slash everyone in reach a few times a second and cut down shots
@@ -2297,6 +2298,7 @@ function toggleMount() {
   const m = nearestMount(3.2);
   if (m) {
     mountUp(p, m);
+    noteRide(m.type);
     sfx('mount');
     burst(m.x, 1, m.z, '#f4ead2', 12, 3);
     showBanner(MT[m.type].name, mountTip(m.type), 2.2);
@@ -2457,7 +2459,7 @@ function damageEnemy(e, dmg, dir, knock) {
   e.hitT = 0.15;
   burst(e.x, 1 + e.y, e.z, e.type === 'wraith' ? '#bff7f4' : '#8a1a1a', 7, 4);
   if (e.hp <= 0) {
-    kills++;
+    noteKill(e, dmgSrc);
     if (e.ice) thaw(e);
     if (T.beast) { for (let i = 0; i < DRAGON.loot; i++) addPickup('coin', e.x + rand(-2, 2), e.z + rand(-2, 2)); addPickup('potion', e.x, e.z); sfx('roar', { d: dP(e.x, e.z), vol: 0.7 }); }
     sfx('kill', { d: dP(e.x, e.z) });
@@ -2557,7 +2559,7 @@ function updateProjs(dt) {
   for (const pr of [...projs]) {
     const S = SHOTS[pr.type];
     pr.life -= dt;
-    if (S.homing && pr.target) {
+    if (S.homing && pr.target && !(pr.target === player && abilOn('invis'))) {
       const want = Math.atan2(pr.target.z - pr.z, pr.target.x - pr.x), cur = Math.atan2(pr.vz, pr.vx);
       const a = cur + clamp(angDiff(cur, want), -S.homing * dt, S.homing * dt);
       pr.vx = Math.cos(a) * S.speed; pr.vz = Math.sin(a) * S.speed;
@@ -2647,7 +2649,7 @@ function updatePlayer(dt) {
   else if (sp > 0.8) p.face += angDiff(p.face, Math.atan2(p.vz, p.vx)) * Math.min(1, dt * (m ? 8 : 16));
   p.phase += sp * dt * (m ? 1.1 : 1.9);
 
-  if (!fly) {
+  if (!fly && !abilOn('haste')) { // Gary's Double Speed runs straight through anything in the way
     const sm = smasher(p, sp);
     collideObs(p, S.r, (o) => {
       if (sm && sm(o)) return true;
@@ -2742,7 +2744,7 @@ function spawnEnemies(dt) {
   // Slow mounts spawn in your path so they can actually cut you off
   // ...and while you're on the run, most hunters spawn up ahead to cut you off
   const pv = hyp(player.vx || 0, player.vz || 0);
-  const ahead = (type === 'orc' && pv > 2) || (pv > PURSUIT.speed && Math.random() < PURSUIT.ahead) ? Math.atan2(player.vz, player.vx) : null;
+  const ahead = !abilOn('invis') && ((type === 'orc' && pv > 2) || (pv > PURSUIT.speed && Math.random() < PURSUIT.ahead)) ? Math.atan2(player.vz, player.vx) : null;
   const spread = type === 'orc' ? ORC_HUNT.spread : PURSUIT.spread;
   for (let i = 0; i < 10; i++) {
     const a = ahead !== null ? ahead + rand(-spread, spread) : Math.random() * TAU, d = rand(46, 54);
@@ -2972,7 +2974,7 @@ function updateFire(dt) {
   if (p.fireCd <= 0 && inFire(p)) { p.fireCd = D.tick; hurtPlayer(D.dmg, 'Dragon'); burst(p.x, 0.8, p.z, '#ff8a2a', 8, 3, 0.16, 3); }
   for (const e of [...enemies]) {
     e.fireCd = (e.fireCd || 0) - dt;
-    if (e.fireCd <= 0 && inFire(e)) { e.fireCd = D.tick; burst(e.x, 0.8, e.z, '#ff8a2a', 6, 3, 0.14, 3); damageEnemy(e, D.dmg, Math.random() * TAU, 1); }
+    if (e.fireCd <= 0 && inFire(e)) { e.fireCd = D.tick; burst(e.x, 0.8, e.z, '#ff8a2a', 6, 3, 0.14, 3); dmgSrc = 'hazard'; damageEnemy(e, D.dmg, Math.random() * TAU, 1); dmgSrc = ''; }
   }
 }
 
@@ -3034,7 +3036,7 @@ function updateEnemies(dt) {
         } else {
           // aim where the hero is heading, and put the head down when close
           const lead = Math.min(d / spd, 1) * 0.6;
-          const ax = p.x + p.vx * lead - e.x, az = p.z + p.vz * lead - e.z, al = hyp(ax, az) || 1;
+          const ax = veil ? tx : p.x + p.vx * lead - e.x, az = veil ? tz : p.z + p.vz * lead - e.z, al = hyp(ax, az) || 1;
           dx = ax / al; dz = az / al;
           // only charge while the hero is roughly ahead; once they're behind (a miss), ease off and wheel round
           const ahead = hyp(e.vx, e.vz) < 2 || Math.abs(angDiff(Math.atan2(e.vz, e.vx), Math.atan2(dz, dx))) < 1.0;
@@ -3204,7 +3206,7 @@ function updateEnemies(dt) {
         shake = Math.min(1, shake + 0.25);
         sfx('ram');
         burst(e.x, 1 + e.y, e.z, '#f4ead2', 12, 5, 0.2, 3);
-        damageEnemy(e, dmg, dir, RAM.knock);
+        dmgSrc = 'ram'; damageEnemy(e, dmg, dir, RAM.knock); dmgSrc = '';
         if (!enemies.includes(e)) continue;
       } else if (!e.mount && e.atkCd <= 0 && !veil && !frozen) { e.atkCd = 1.1; e.aimT = 0; hurtPlayer(T.dmg, T.one); }
       // Ramming hunters (orcs on boars) bowl the hero over
@@ -3360,7 +3362,7 @@ function eaten(w, u, isP) {
     gameOver();
     u.rig.g.visible = false;
   } else {
-    kills++;
+    noteKill(u, 'hazard');
     removeEntity(enemies, u);
   }
 }
@@ -3378,7 +3380,7 @@ function burned(u, isP) {
     gameOver();
     u.rig.g.visible = false;
   } else {
-    kills++;
+    noteKill(u, 'hazard');
     removeEntity(enemies, u);
   }
 }
@@ -3842,7 +3844,7 @@ function updateHUD(dt) {
   }
 }
 
-let mapT = 0;
+let mapT = 0, badgeT = 0;
 function drawMinimap() {
   const S = mm.width, c = S / 2, R = 60, sc = (c - 6) / R;
   mctx.clearRect(0, 0, S, S);
@@ -3900,6 +3902,88 @@ function drawMinimap() {
 }
 
 // ======================================================================
+// Badges: earned within a single run, kept forever in this browser (like the best score), with a pop-up
+// the first time. `run` tracks what this run has done so far.
+// ======================================================================
+const BADGES = [
+  { id: 'firstblood', icon: '🗡️', name: 'First Blood', desc: 'Defeat a hunter.' },
+  { id: 'kills10', icon: '⚔️', name: 'Hunter Hunted', desc: 'Defeat 10 hunters in one run.' },
+  { id: 'kills100', icon: '💀', name: 'Legend of the Hunt', desc: 'Defeat 100 hunters in one run.' },
+  { id: 'k_goblin', icon: '👺', name: 'Goblin Slayer', desc: 'Defeat a Goblin Archer.' },
+  { id: 'k_orc', icon: '🐗', name: 'Orc Breaker', desc: 'Defeat an Orc Hunter.' },
+  { id: 'k_mage', icon: '🔮', name: 'Spellbreaker', desc: 'Defeat a Dark Mage.' },
+  { id: 'k_knight', icon: '🛡️', name: 'Knightfall', desc: 'Defeat a Dark Knight.' },
+  { id: 'k_wraith', icon: '👻', name: 'Wraith Banisher', desc: 'Defeat a Wraith.' },
+  { id: 'k_dragon', icon: '🐉', name: 'Dragonslayer', desc: 'Defeat a Dragon.' },
+  { id: 'ability', icon: '✨', name: 'Signature Move', desc: "Use your hero's special ability." },
+  { id: 'griffin', icon: '🦅', name: 'Sky Rider', desc: 'Ride a griffin.' },
+  { id: 'steal', icon: '🐺', name: 'Beast Thief', desc: "Ride off on a hunter's creature (dire wolf, bat or gargoyle)." },
+  { id: 'stable', icon: '🏇', name: 'Stable Master', desc: 'Ride 4 different kinds of creature in one run.' },
+  { id: 'ram', icon: '💥', name: 'Battering Ram', desc: 'Defeat a hunter by ramming it.' },
+  { id: 'hazard', icon: '🌋', name: 'Let the Land Do It', desc: 'A hunter dies to lava, a Gloom Maw or dragon fire.' },
+  { id: 'explorer', icon: '🧭', name: 'Explorer', desc: 'Visit all four lands in one run.' },
+  { id: 'gold50', icon: '💰', name: 'Treasure Hunter', desc: 'Collect 50 gold in one run.' },
+  { id: 'lvl3', icon: '🔥', name: 'Pursued', desc: 'Reach threat level 3.' },
+  { id: 'legendary', icon: '👑', name: 'Legendary', desc: 'Reach the final threat level.' },
+  { id: 'min5', icon: '⏳', name: 'Five Minutes', desc: 'Survive for 5 minutes.' },
+  { id: 'min10', icon: '🏆', name: 'Unstoppable', desc: 'Survive for 10 minutes.' },
+];
+const BADGE_BY = Object.fromEntries(BADGES.map((b) => [b.id, b]));
+let badges = {};
+try { badges = JSON.parse(localStorage.getItem('epicEscapeBadges') || '{}') || {}; } catch (e) { badges = {}; }
+let run = { rode: new Set(), lands: new Set(), earned: [] };
+let dmgSrc = ''; // what is dealing the damage right now ('ram', 'hazard'), for kill badges
+function award(id) {
+  if (badges[id] || !BADGE_BY[id]) return;
+  badges[id] = Date.now();
+  try { localStorage.setItem('epicEscapeBadges', JSON.stringify(badges)); } catch (e) { /* ignore */ }
+  run.earned.push(id);
+  showBadge(BADGE_BY[id]);
+  renderBadgeShelf();
+}
+function showBadge(b) {
+  const box = $('badgePops');
+  const el = document.createElement('div');
+  el.className = 'badgePop';
+  el.innerHTML = `<span class="bIcon">${b.icon}</span><span><b>Badge earned: ${b.name}</b><br>${b.desc}</span>`;
+  box.appendChild(el);
+  requestAnimationFrame(() => el.classList.add('show'));
+  setTimeout(() => { el.classList.remove('show'); setTimeout(() => el.remove(), 500); }, 3600);
+  sfx('badge');
+}
+function noteKill(e, how) {
+  kills++;
+  award('firstblood');
+  if (kills >= 10) award('kills10');
+  if (kills >= 100) award('kills100');
+  award('k_' + e.type);
+  if (how === 'ram') award('ram');
+  if (how === 'hazard') award('hazard');
+}
+function noteRide(type) {
+  run.rode.add(type);
+  if (type === 'griffin') award('griffin');
+  if (MT[type].w === 0) award('steal'); // creatures only hunters bring: wolf, bat, gargoyle
+  if (run.rode.size >= 4) award('stable');
+}
+function noteProgress() { // checked about once a second during play
+  if (gold >= 50) award('gold50');
+  if (level >= 3) award('lvl3');
+  if (level >= LV_T.length) award('legendary');
+  if (gtime >= 300) award('min5');
+  if (gtime >= 600) award('min10');
+  run.lands.add(curBiome);
+  if (run.lands.size >= 4) award('explorer');
+}
+function renderBadgeShelf() {
+  const el = $('badgeShelf');
+  if (!el) return;
+  const n = BADGES.filter((b) => badges[b.id]).length;
+  el.innerHTML = `<div class="lbl">Badges ${n} / ${BADGES.length}</div><div class="shelf">` +
+    BADGES.map((b) => `<span class="badge${badges[b.id] ? ' got' : ''}" title="${b.name}: ${b.desc}${badges[b.id] ? '' : ' (not yet earned)'}">${b.icon}</span>`).join('') + '</div>';
+}
+
+// ======================================================================
 // Game flow
 // ======================================================================
 function startGame() {
@@ -3908,6 +3992,7 @@ function startGame() {
   player = newPlayer();
   FOOT.speed = CHAR().speed;
   slash.geometry.dispose(); slash.geometry = slashGeo(SIDE());
+  run = { rode: new Set(), lands: new Set(), earned: [] }; badgeT = 0;
   gtime = 0; level = 1; spawnT = 3; gold = 0; kills = 0; shake = 0; hurtFlash = 0; lastHitBy = ''; deathMsg = ''; curBiome = 'forest'; biomeHold = 0;
   mouse.down = false;
   addMount('horse', 4.5, -2.5).face = Math.PI;
@@ -3943,7 +4028,8 @@ function gameOver() {
   player.rig.g.position.y = 0.3;
   const how = deathMsg || (lastHitBy ? `Slain by a ${lastHitBy}` : '');
   $('overCause').textContent = how ? `${how} at threat level "${LV_NAME[level - 1]}"` : '';
-  $('overStats').innerHTML = `Survived <b>${fmtTime(gtime)}</b> · Gold <b>${gold}</b> · Kills <b>${kills}</b><br>Score <b>${s}</b>${isBest ? ' · <b>New best!</b>' : ` · Best <b>${best}</b>`}`;
+  $('overStats').innerHTML = `Survived <b>${fmtTime(gtime)}</b> · Gold <b>${gold}</b> · Kills <b>${kills}</b><br>Score <b>${s}</b>${isBest ? ' · <b>New best!</b>' : ` · Best <b>${best}</b>`}` +
+    (run.earned.length ? `<div class="runBadges">New badges: ${run.earned.map((id) => `<span title="${BADGE_BY[id].desc}">${BADGE_BY[id].icon} ${BADGE_BY[id].name}</span>`).join(' · ')}</div>` : '');
   setTimeout(() => { if (state === 'over') $('over').classList.remove('hidden'); }, 900);
   hud.classList.add('hidden');
   $('hint').textContent = '';
@@ -4075,6 +4161,7 @@ function buildCharUI() {
 }
 initPreview();
 buildCharUI();
+renderBadgeShelf();
 buildAudioUI();
 rebuildPreview();
 
@@ -4247,6 +4334,7 @@ function frame(raw, draw = true) {
       if (state === 'play') updateTraps(dt);
       if (state === 'play') updateFire(dt);
       if (state === 'play') updateNovas(dt);
+      if (state === 'play' && (badgeT -= dt) <= 0) { badgeT = 1; noteProgress(); }
       if (state === 'play') checkBiome(dt);
       if (pf) lap('hazards');
     }
@@ -4311,7 +4399,7 @@ function checkFlicker() {
 // Debug hooks for testing in the console
 window.epic = {
   get state() { return state; }, get player() { return player; }, enemies, mounts, projs,
-  setTime: (t) => { gtime = t; }, PERF, genChunk, buildChunk, lavaSheet, grassField, mergeDeep, buildObstacles, rebuildChunks: () => { for (const c of [...built]) unbuildChunk(c); buildQ.length = 0; for (const c of chunks.values()) c.queued = false; lastChunkKey = ''; }, renderer, prof: PROF, frame: (dt) => frame(dt, true), checkFlicker, VXJ, firewalls, advance: (secs, fps = 60) => { for (let i = 0; i < secs * fps; i++) frame(1 / fps, false); }, LAVA, hero, selectChar, gfx, applyQuality, quality: () => qName, fpsMon, paintGround, addMount, shoot: (a) => shoot(a), twisters, biomeKind, chunks, addTwister,
+  setTime: (t) => { gtime = t; }, badges: () => badges, award, resetBadges: () => { badges = {}; try { localStorage.removeItem('epicEscapeBadges'); } catch (e) { /* ignore */ } renderBadgeShelf(); }, PERF, genChunk, buildChunk, lavaSheet, grassField, mergeDeep, buildObstacles, rebuildChunks: () => { for (const c of [...built]) unbuildChunk(c); buildQ.length = 0; for (const c of chunks.values()) c.queued = false; lastChunkKey = ''; }, renderer, prof: PROF, frame: (dt) => frame(dt, true), checkFlicker, VXJ, firewalls, advance: (secs, fps = 60) => { for (let i = 0; i < secs * fps; i++) frame(1 / fps, false); }, LAVA, hero, selectChar, gfx, applyQuality, quality: () => qName, fpsMon, paintGround, addMount, shoot: (a) => shoot(a), twisters, biomeKind, chunks, addTwister,
   CAM, makeModel, scene, addPickup, pickups,
   get render() { return { calls: renderer.info.render.calls, tris: renderer.info.render.triangles }; },
   barricades, snares, setBlockade, bombs, lavaAt, lavaF, biomeB, setLevelT: (t) => { trapT = t; },

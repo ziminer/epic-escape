@@ -34,11 +34,11 @@ On the title screen you pick one of five named heroes (Bob, Ava, Gary, Albert or
 
 | Hero | Health | Foot speed | Weapons | Ability [Q] |
 |---|---|---|---|---|
-| **Bob**, Archer | 100 | 6.0 | Hunter's Bow, Sword | **Machine Gun Arrows** (20s, on foot): fires four times as fast for 5s (about 11 arrows a second; hold to keep firing) |
-| **Ava**, Shadow | 90 | 6.3 | Throwing Knives, Sword | **Invisibility** (20s, also while riding): invisible for 5s. She (and her mount) fade to a pale, see-through ghost. She can move but not attack. Hunters can't see or follow her: they stop shooting, ramming, bombing and shoving, and search around where she vanished |
-| **Gary**, Runner | 85 | 7.0 | Hunter's Bow, Spear | **Double Speed** (20s, also while riding): double top speed and acceleration for 5s |
-| **Albert**, Swordsman | 130 | 5.6 | Heavy Crossbow, Sword | **Bladestorm** (20s, on foot): spins for 5s with his sword out, slashing every hunter within reach 4 times a second (16 damage each) and cutting down their shots. He can move, but not fire. No damage can touch him while spinning (lava and Gloom Maws still kill) |
-| **Freya**, Sorceress | 90 | 5.8 | Frost Staff, Spear | **Freeze** (30s): every hunter within 10 units is frozen solid in a block of ice for 10s (they can't move or attack, but can still be hurt); enemy shots and spell-bombs in range shatter |
+| **Bob**, Archer | 100 | 6.0 | Hunter's Bow, Sword | **Machine Gun Arrows** (20s, on foot): for 5s fires four times as fast and sprays arrows wildly, up to about 75° either side of where you aim |
+| **Ava**, Shadow | 90 | 6.3 | Throwing Knives, Sword | **Invisibility** (20s, also while riding): invisible for 5s. She (and her mount) fade to a pale, see-through ghost. She can move but not attack. No hunter can see, track or follow her: they stop shooting, ramming, bombing, teleporting and shoving, homing spells lose her, new hunters don't spawn ahead of her, and everyone searches around where she vanished |
+| **Gary**, Runner | 85 | 7.0 | Hunter's Bow, Spear | **Double Speed** (20s, also while riding): double top speed and acceleration for 5s, running straight through trees, rocks and barricades |
+| **Albert**, Swordsman | 130 | 5.6 | Heavy Crossbow, Sword | **Bladestorm** (20s, on foot): spins for 5s with his sword out, slashing every hunter within reach 4 times a second (30 damage each, about 120 a second) and cutting down their shots. He can move, but not fire. No damage can touch him while spinning (lava and Gloom Maws still kill) |
+| **Freya**, Sorceress | 90 | 5.8 | Frost Staff, Spear | **Freeze** (30s): every hunter within 18 units is frozen solid in a block of ice for 10s (they can't move or attack, but can still be hurt); enemy shots and spell-bombs in range shatter |
 
 - **Frost Staff** (Freya's weapon): icy bolts, 22 damage every 0.6s, that chill hunters to half speed for 2 seconds.
 - Abilities marked "on foot" follow the no-attacking-from-the-saddle rule. Pressing Q while riding shows "Dismount with [E] to use …".
@@ -118,6 +118,25 @@ The world is endless and procedurally generated. A single slow noise field decid
 - Hazards treat the hero and hunters the same, so you can lure hunters into webs, dust devils and maws. Kills by hazards count toward your score.
 - Trees, cacti, rocks and pillars block movement and projectiles, so use them as cover. Water slows anyone on the ground.
 - Pickups: gold coins and healing potions, plus drops from defeated hunters. Both bob, spin and glow: coins are chunky gold voxel coins on a golden ground ring, and potions are glass bottles of glowing red draught with a heart label, a pink ring and a faint beam of light so you can spot them from afar. (Apples on trees are scenery.)
+
+## Badges
+Simple achievements, each earned within a single run and then kept in this browser (like the best score). A pop-up announces each one the first time it's earned, the game-over screen lists any earned that run, and the title screen shows the whole shelf (greyed out until earned; hover for details).
+
+| Badge | For |
+|---|---|
+| 🗡️ First Blood | Defeat a hunter |
+| ⚔️ Hunter Hunted / 💀 Legend of the Hunt | Defeat 10 / 100 hunters in one run |
+| 👺 🐗 🔮 🛡️ 👻 🐉 | Defeat one of each hunter type (goblin, orc, mage, knight, wraith, dragon) |
+| ✨ Signature Move | Use your hero's special ability |
+| 🦅 Sky Rider | Ride a griffin |
+| 🐺 Beast Thief | Ride off on a hunter's creature (dire wolf, bat or gargoyle) |
+| 🏇 Stable Master | Ride 4 different kinds of creature in one run |
+| 💥 Battering Ram | Defeat a hunter by ramming it |
+| 🌋 Let the Land Do It | A hunter dies to lava, a Gloom Maw or dragon fire |
+| 🧭 Explorer | Visit all four lands in one run |
+| 💰 Treasure Hunter | Collect 50 gold in one run |
+| 🔥 Pursued / 👑 Legendary | Reach threat level 3 / the final threat level |
+| ⏳ Five Minutes / 🏆 Unstoppable | Survive 5 / 10 minutes |
 
 ## HUD
 - Health bar, mount health bar, weapon line (your primary and sidearm, or riding status), dash cooldown.

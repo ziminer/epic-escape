@@ -38,6 +38,7 @@ The gameplay numbers are near the top of `game.js`:
 - `TRAPS`: when and how often hunters set barricades and snares, how far ahead, and how much they hurt
 - `SHOTS`: arrow and spell speeds, homing
 - `CHARACTERS`: the heroes (look, health, foot speed, weapons, ability); `ABILITIES`: what each ability does and its cooldown
+- `BADGES`: the badge list (add one there, then call `award('id')` where it's earned)
 - `WEAPONS`, `SIDEARMS`: weapon stats (damage, cooldown, range, pierce, blast, fan)
 - `LV_T`: seconds at which each threat level starts
 - `QUALITY`, `AUTO_Q`: graphics tiers (resolution, shadows, grass, particles) and when Auto steps down
@@ -48,3 +49,5 @@ Voxel models stack many boxes, and two faces in exactly the same plane flicker (
 
 ## Profiling
 In the browser console, `epic.prof.on = true`, play for a while, then read `epic.prof.sec`: total and worst time per part of the frame (enemies, chunks, render...), plus `epic.prof.worst` / `worstAt` for the slowest frame. `epic.render` shows draw calls and triangles for the last frame.
+
+To clear your badges while testing, run `epic.resetBadges()` in the console.

@@ -98,6 +98,20 @@
   #muteTag { position: absolute; right: 16px; top: 204px; font-size: 12px; padding: 4px 10px; background: var(--panel); border: 1px solid var(--edge); border-radius: 8px; }
   @media (max-width: 700px) { #muteTag { top: 134px; } }
 
+  /* ---------- Badges ---------- */
+  #badgePops { position: fixed; right: 16px; top: 212px; display: flex; flex-direction: column; gap: 8px; pointer-events: none; z-index: 5; }
+  .badgePop { display: flex; gap: 10px; align-items: center; max-width: 290px; padding: 8px 12px; background: rgba(20, 16, 10, 0.88); border: 1px solid var(--gold); border-radius: 10px; font-family: Georgia, serif; font-size: 13px; line-height: 1.35; box-shadow: 0 0 18px rgba(232, 196, 106, 0.35); transform: translateX(120%); opacity: 0; transition: transform 0.4s ease, opacity 0.4s ease; }
+  .badgePop.show { transform: none; opacity: 1; }
+  .badgePop b { font-family: 'Cinzel', Georgia, serif; color: var(--gold); }
+  .bIcon { font-size: 28px; }
+  #badgeShelf { margin-top: 12px; }
+  #badgeShelf .lbl { text-align: center; margin-bottom: 4px; }
+  #badgeShelf .shelf { display: flex; flex-wrap: wrap; gap: 4px; justify-content: center; }
+  #badgeShelf .badge { font-size: 20px; width: 30px; height: 30px; display: inline-flex; align-items: center; justify-content: center; border-radius: 8px; background: rgba(0,0,0,0.35); filter: grayscale(1); opacity: 0.3; cursor: default; }
+  #badgeShelf .badge.got { filter: none; opacity: 1; box-shadow: 0 0 0 1px var(--edge) inset; }
+  .runBadges { margin-top: 10px; font-size: 15px; color: var(--gold); }
+  @media (max-width: 700px) { #badgePops { top: 140px; } }
+
   #err { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; text-align: center; padding: 24px; font-family: Georgia, serif; }
 
   @media (max-width: 700px) {
@@ -128,6 +142,7 @@
   <div id="banner"><div id="bannerT"></div><div id="bannerS"></div></div>
 </div>
 <div id="hurt"></div>
+<div id="badgePops"></div>
 
 <div id="menu" class="screen">
   <div class="card">
@@ -154,6 +169,7 @@
     <button id="startBtn">Begin the Escape</button>
     <div class="audioCtl"></div>
     <div class="small" id="bestTxt"></div>
+    <div id="badgeShelf"></div>
   </div>
 </div>
 
