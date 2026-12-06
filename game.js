@@ -61,8 +61,8 @@ const REIN = { angle: 2.2, brake: 1.6 };
 const MT = {
   horse:   { name: 'Moonmane Horse', plural: 'Horses',      speed: 11.6, accel: 19, hp: 90,  r: 0.85, w: 5, ram: 22 },
   boar:    { name: 'War Boar',       plural: 'War Boars',   speed: 8.2,  accel: 14, hp: 170, r: 0.95, w: 3, ram: 34, smash: true, turn: 1.5 },
-  griffin: { name: 'Griffin',        plural: 'Griffins',    speed: 10.2, accel: 17, hp: 70,  r: 0.85, w: 1, ram: 0, fly: true, flyAbility: { dur: 10, cd: 20 } },
-  bat:     { name: 'Giant Bat',      plural: 'Giant Bats',  speed: 10.6, accel: 18, hp: 55,  r: 0.8,  w: 0, ram: 0, fly: true, flyAbility: { dur: 10, cd: 20 } },
+  griffin: { name: 'Griffin',        plural: 'Griffins',    speed: 10.2, accel: 17, hp: 70,  r: 0.85, w: 1, ram: 0, fly: true, flyAbility: { dur: 10, cd: 15 } },
+  bat:     { name: 'Giant Bat',      plural: 'Giant Bats',  speed: 10.6, accel: 18, hp: 55,  r: 0.8,  w: 0, ram: 0, fly: true, flyAbility: { dur: 10, cd: 15 } },
   wolf:    { name: 'Dire Wolf',      plural: 'Dire Wolves', speed: 10.8, accel: 21, hp: 60,  r: 0.7,  w: 0, ram: 16 },
   gargoyle: { name: 'Gargoyle',      plural: 'Gargoyles',   speed: 11.4, accel: 13, hp: 190, r: 1.05, w: 0, ram: 44, fly: true }, // living stone: tough, hits hardest
 };
@@ -149,11 +149,11 @@ const DEFAULT_HERO = { skin: '#e8c39e', hair: '#6b3d1c', style: 'short', beard: 
 // dur: how long the ability lasts; foot: on foot only (abilities that attack follow the
 // no-attacking-from-the-saddle rule)
 const ABILITIES = {
-  rapid:  { name: 'Machine Gun Arrows', desc: 'For 5 seconds, sprays arrows all over the place, four times as fast. Hold to keep firing.', cd: 20, dur: 5, foot: true, rate: 4, spray: 1.3 },
-  invis:  { name: 'Invisibility', desc: 'Turns invisible for 5 seconds. You can move (even riding) but not attack. Hunters can\'t see or follow you, and search where you vanished.', cd: 20, dur: 5 },
-  haste:  { name: 'Double Speed', desc: 'Runs (or rides) at double speed for 5 seconds, straight through trees, rocks and barricades.', cd: 20, dur: 5, speed: 2 },
-  storm:  { name: 'Bladestorm', desc: 'Spins for 5 seconds, slashing every hunter around and cutting down their shots. Invincible while spinning, and you can still move.', cd: 20, dur: 5, foot: true, tick: 0.25, dmg: 30, reach: 1.6, knock: 9 },
-  freeze: { name: 'Freeze', desc: 'Freezes every hunter within 18 units solid for 10 seconds, and shatters their shots and spell-bombs.', cd: 30, dur: 0, r: 18, time: 10 },
+  rapid:  { name: 'Machine Gun Arrows', icon: '\u{1F3F9}', desc: 'For 5 seconds, sprays arrows all over the place, four times as fast. Hold to keep firing.', cd: 20, dur: 5, foot: true, rate: 4, spray: 1.3 },
+  invis:  { name: 'Invisibility', icon: '\u{1F47B}', desc: 'Turns invisible for 5 seconds. You can move (even riding) but not attack. Hunters can\'t see or follow you, and search where you vanished.', cd: 20, dur: 5 },
+  haste:  { name: 'Double Speed', icon: '\u26A1', desc: 'Runs (or rides) at double speed for 5 seconds, straight through trees, rocks and barricades.', cd: 20, dur: 5, speed: 2 },
+  storm:  { name: 'Bladestorm', icon: '\u{1F300}', desc: 'Spins for 5 seconds, slashing every hunter around and cutting down their shots. Invincible while spinning, and you can still move.', cd: 20, dur: 5, foot: true, tick: 0.25, dmg: 30, reach: 1.6, knock: 9 },
+  freeze: { name: 'Freeze', icon: '\u2744\uFE0F', desc: 'Freezes every hunter within 18 units solid for 10 seconds, and shatters their shots and spell-bombs.', cd: 30, dur: 0, r: 18, time: 10 },
 };
 const CHARACTERS = {
   bob:    { name: 'Bob',    title: 'Archer',     hp: 100, speed: 6.0, weapon: 'bow',    sidearm: 'sword', ability: 'rapid',
@@ -2419,13 +2419,13 @@ function dash() {
   sfx(p.mount ? 'gallop' : 'dash');
   if (p.mount) {
     p.dashT = 0.8;
-    p.dashCd = 3.2;
+    p.dashCd = p.dashMax = 3.2;
   } else {
     const [ix, iz, has] = inputDir();
     const a = has ? Math.atan2(iz, ix) : p.face;
     p.vx = Math.cos(a) * 17; p.vz = Math.sin(a) * 17;
     p.dashT = 0.2;
-    p.dashCd = 1.6;
+    p.dashCd = p.dashMax = 1.6;
     p.inv = Math.max(p.inv, 0.3);
   }
   burst(p.x, 0.3, p.z, '#d9cfa8', 10, 4, 0.2, 2);
@@ -3849,6 +3849,25 @@ function showBanner(title, sub, secs) {
 function score() { return Math.floor(gtime * 10) + gold * 25 + kills * 15; }
 function fmtTime(s) { const m = Math.floor(s / 60), r = Math.floor(s % 60); return `${m}:${r < 10 ? '0' : ''}${r}`; }
 
+// One cooldown icon. state: ready | cool | active | locked; t/max fill the sweep and the number.
+const cdLast = {};
+function setCd(id, state, icon, name, t = 0, max = 1) {
+  const L = cdLast[id] || (cdLast[id] = { el: $(id) });
+  const el = L.el;
+  if (L.state !== state) {
+    if (state === 'ready' && L.state === 'cool') { el.classList.remove('pop'); void el.offsetWidth; el.classList.add('pop'); } // pulse when it comes back
+    el.classList.remove('ready', 'cool', 'active', 'locked');
+    el.classList.add(state);
+    L.state = state;
+  }
+  if (L.icon !== icon) { el.querySelector('.ico').textContent = icon; L.icon = icon; }
+  if (L.name !== name) { el.querySelector('.nm').textContent = name; L.name = name; }
+  const num = state === 'cool' || state === 'active' ? (t < 10 ? t.toFixed(1) : String(Math.ceil(t))) : '';
+  if (L.num !== num) { el.querySelector('.num').textContent = num; L.num = num; }
+  const pct = state === 'cool' || state === 'active' ? Math.round(clamp(t / max, 0, 1) * 200) / 2 : 0;
+  if (L.pct !== pct) { el.querySelector('.sweep').style.setProperty('--p', pct + '%'); L.pct = pct; }
+}
+
 let hudAcc = 0;
 function updateHUD(dt) {
   $('hurt').style.opacity = hurtFlash;
@@ -3862,18 +3881,21 @@ function updateHUD(dt) {
     $('mountName').textContent = MT[p.mount.type].name;
     $('mhpFill').style.width = clamp(p.mount.hp / p.mount.maxhp, 0, 1) * 100 + '%';
   } else mb.classList.add('hidden');
-  const dashEl = $('dashTxt');
-  const dashName = p.mount ? 'Gallop' : 'Dash';
-  if (p.mount && MT[p.mount.type].flyAbility) {
-    if (p.flyT > 0) { dashEl.textContent = `Flying ${p.flyT.toFixed(1)}s · [Shift] land`; dashEl.classList.add('ready'); }
-    else if (p.flyCd > 0) { dashEl.textContent = `Fly ${p.flyCd.toFixed(1)}s`; dashEl.classList.remove('ready'); }
-    else { dashEl.textContent = '[Shift] Fly ready'; dashEl.classList.add('ready'); }
-  } else if (p.dashCd <= 0) { dashEl.textContent = `${dashName} ready`; dashEl.classList.add('ready'); }
-  else { dashEl.textContent = `${dashName} ${p.dashCd.toFixed(1)}s`; dashEl.classList.remove('ready'); }
-  const A = ABIL(), abEl = $('abilTxt');
-  if (p.abilT > 0) { abEl.textContent = `${A.name} ${p.abilT.toFixed(1)}s`; abEl.classList.add('ready'); }
-  else if (p.abilCd <= 0) { abEl.textContent = `[Q] ${A.name} ready`; abEl.classList.add('ready'); }
-  else { abEl.textContent = `${A.name} ${Math.ceil(p.abilCd)}s`; abEl.classList.remove('ready'); }
+  // big cooldown icons: [Q] hero ability, [Shift] dash / gallop / flight
+  const A = ABIL();
+  if (p.abilT > 0) setCd('cdAbil', 'active', A.icon, A.name, p.abilT, A.dur);
+  else if (p.abilCd > 0) setCd('cdAbil', 'cool', A.icon, A.name, p.abilCd, A.cd);
+  else setCd('cdAbil', A.foot && p.mount ? 'locked' : 'ready', A.icon, A.foot && p.mount ? 'On foot only' : A.name);
+  const FA = p.mount && MT[p.mount.type].flyAbility;
+  if (FA) {
+    if (p.flyT > 0) setCd('cdDash', 'active', '\u{1F985}', 'Flying · land', p.flyT, FA.dur);
+    else if (p.flyCd > 0) setCd('cdDash', 'cool', '\u{1F985}', 'Fly', p.flyCd, FA.cd);
+    else setCd('cdDash', 'ready', '\u{1F985}', 'Fly');
+  } else {
+    const nm = p.mount ? 'Gallop' : 'Dash', ico = p.mount ? '\u{1F40E}' : '\u{1F4A8}';
+    if (p.dashCd > 0) setCd('cdDash', 'cool', ico, nm, p.dashCd, p.dashMax || 1.6);
+    else setCd('cdDash', 'ready', ico, nm);
+  }
   $('weaponTxt').textContent = p.mount ? (MT[p.mount.type].ram ? 'Riding: ram hunters at speed' : 'Riding: weapons stowed') : `${W().name} · [F] ${SIDE().name}`;
   skullSpans.forEach((s, i) => s.classList.toggle('on', i < level));
   $('threatName').textContent = LV_NAME[level - 1];

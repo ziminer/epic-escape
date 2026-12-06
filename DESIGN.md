@@ -42,7 +42,7 @@ On the title screen you pick one of five named heroes (Bob, Ava, Gary, Albert or
 
 - **Frost Staff** (Freya's weapon): icy bolts, 22 damage every 0.6s, that chill hunters to half speed for 2 seconds.
 - Abilities marked "on foot" follow the no-attacking-from-the-saddle rule. Pressing Q while riding shows "Dismount with [E] to use …".
-- The HUD shows the ability under the dash line: "[Q] Arrow Storm ready", or its cooldown.
+- A large round [Q] icon at the bottom of the screen shows the ability (see HUD).
 
 ## Weapons
 Each hero carries a fixed primary weapon and sidearm. Primary weapons are aimed at the cursor; hold to keep firing. Trees, rocks and pillars block every shot.
@@ -68,7 +68,7 @@ Every sidearm can also cut incoming arrows and spells out of the air within its 
 |---|---|---|---|---|---|
 | Moonmane Horse | Fast | Low | 22 | — | Roams wild; Dark Knights ride them |
 | War Boar | Slowest, and slow to turn (about 1s for a 90° turn at full speed; pivots much faster when slow, and orc riders ease off to wheel round) | High | 34 | Smashes through trees, rocks and webs at speed. Each smash costs it: a tree cuts its speed to about 60% and holds it to 70% for 0.4s; a rock cuts it to about 35% and holds it to 45% for 0.8s (and hurts the boar more) | Roams wild; Orc Hunters ride them |
-| Griffin | Fast | Lowest | none | Walks on the ground; **[Shift] takes off for 10 seconds** (20s cooldown after landing; Shift again lands early), flying over terrain, lava, webs and Gloom Maws. A warning shows if it's about to land over lava | Rarely found wild (about 1 in 9 wild creatures) |
+| Griffin | Fast | Lowest | none | Walks on the ground; **[Shift] takes off for 10 seconds** (15s cooldown after landing; Shift again lands early), flying over terrain, lava, webs and Gloom Maws. A warning shows if it's about to land over lava | Rarely found wild (about 1 in 9 wild creatures) |
 | Giant Bat | Fast | Lowest | none | Like the griffin: [Shift] flight for 10 seconds | Only from Dark Mage riders (steal one!) |
 | Dire Wolf | Fast | Low | 16 | — | Only from Goblin riders (steal one!) |
 | Gargoyle | Fast | High | 44 | Living stone with bat wings. Flies; swoops to ram hunters on the ground too | Only from Wraith riders (steal one!) |
@@ -139,7 +139,12 @@ Simple achievements, each earned within a single run and then kept in this brows
 | ⏳ Five Minutes / 🏆 Unstoppable | Survive 5 / 10 minutes |
 
 ## HUD
-- Health bar, mount health bar, weapon line (your primary and sidearm, or riding status), dash cooldown.
+- Health bar, mount health bar, weapon line (your primary and sidearm, or riding status).
+- Two large round icons at the bottom centre: [Q] for the hero's ability and [Shift] for dash (on foot), gallop (riding) or flight (griffin, bat). Each shows:
+  - Ready: a green glow, with a pulse the moment it comes back.
+  - Cooling down: a dark sweep and the seconds left.
+  - Active: a gold glow and arc, with the seconds left.
+  - Unavailable: dimmed with "On foot only" when an on-foot ability is used while riding.
 - Threat meter (skulls) and a banner when new hunters or riders join.
 - Small health bars float over any hunter you've hurt: red for the hunter, plus a gold bar for their mount once it has taken damage.
 - Minimap, tinted by land: hunters on foot (red), mounted hunters (orange), free creatures (gold), potions (pink), dust devils (sand), Gloom Maws (purple).
