@@ -149,7 +149,7 @@ const DEFAULT_HERO = { skin: '#e8c39e', hair: '#6b3d1c', style: 'short', beard: 
 // dur: how long the ability lasts; foot: on foot only (abilities that attack follow the
 // no-attacking-from-the-saddle rule)
 const ABILITIES = {
-  rapid:  { name: 'Machine Gun Arrows', icon: '\u{1F3F9}', desc: 'For 5 seconds, sprays arrows all over the place, four times as fast. Hold to keep firing.', cd: 20, dur: 5, foot: true, rate: 4, spray: 1.3 },
+  rapid:  { name: 'Machine Gun Arrows', icon: '\u{1F3F9}', desc: 'For 4 seconds, fires rings of arrows in every direction at once, all on its own.', cd: 20, dur: 4, foot: true, rate: 2, ring: 12 },
   invis:  { name: 'Invisibility', icon: '\u{1F47B}', desc: 'Turns invisible for 5 seconds. You can move (even riding) but not attack. Hunters can\'t see or follow you, and search where you vanished.', cd: 20, dur: 5 },
   haste:  { name: 'Double Speed', icon: '\u26A1', desc: 'Runs (or rides) at double speed for 5 seconds, straight through trees, rocks and barricades.', cd: 20, dur: 5, speed: 2 },
   storm:  { name: 'Bladestorm', icon: '\u{1F300}', desc: 'Spins for 5 seconds, slashing every hunter around and cutting down their shots. Invincible while spinning, and you can still move.', cd: 20, dur: 5, foot: true, tick: 0.25, dmg: 30, reach: 1.6, knock: 9 },
@@ -2181,8 +2181,12 @@ function shoot(dir) {
   sfx({ bow: 'bow', crossbow: 'crossbow', staff: 'fire', frost: 'frost', knives: 'knives' }[hero.weapon]);
   p.aimT = 0.35;
   p.aimDir = dir;
-  for (const off of Wp.fan || [0]) {
-    const a = dir + off + (abilOn('rapid') ? rand(-1, 1) * ABILITIES.rapid.spray : 0); // Machine Gun Arrows sprays wildly
+  // Machine Gun Arrows: a whole ring of arrows at once, each ring turned so the gaps fill in
+  const R = abilOn('rapid') && ABILITIES.rapid;
+  if (R) p.ringA = ((p.ringA || 0) + 2.39996) % (Math.PI * 2); // golden angle
+  const offs = R ? Array.from({ length: R.ring }, (_, i) => p.ringA + (i / R.ring) * Math.PI * 2 - dir) : Wp.fan || [0];
+  for (const off of offs) {
+    const a = dir + off;
     const sx = p.x + Math.cos(a) * 0.6, sz = p.z + Math.sin(a) * 0.6;
     const pr = fireProjectile(Wp.shot, true, sx, sz, p.y + 1.2, a, Wp.dmg, null, Wp.life);
     pr.knock = Wp.knock; pr.pierce = Wp.pierce || 0; pr.blast = Wp.blast || null; pr.chill = Wp.chill || 0; pr.hits = [];
@@ -2675,6 +2679,7 @@ function updatePlayer(dt) {
   if (abilOn('haste') && hyp(p.vx, p.vz) > 3 && Math.random() < dt * 30) burst(p.x - p.vx * 0.05, 0.2, p.z - p.vz * 0.05, '#e8dcb8', 1, 1, 0.2, 1, 0.4);
   if (sweptStep(p, dt)) return;
   if (mouse.down && !m) shoot(aimAngle());
+  if (abilOn('rapid') && !m && p.atkCd <= 0) shoot(p.face); // Machine Gun Arrows fires on its own
   if (keys.Space && !m && p.atkCd <= 0) shoot(p.face);
   const fly = flying(p);
   const wet = !fly && inWater(p.x, p.z);

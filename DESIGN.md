@@ -34,7 +34,7 @@ On the title screen you pick one of five named heroes (Bob, Ava, Gary, Albert or
 
 | Hero | Health | Foot speed | Weapons | Ability [Q] |
 |---|---|---|---|---|
-| **Bob**, Archer | 100 | 6.0 | Hunter's Bow, Sword | **Machine Gun Arrows** (20s, on foot): for 5s fires four times as fast and sprays arrows wildly, up to about 75° either side of where you aim |
+| **Bob**, Archer | 100 | 6.0 | Hunter's Bow, Sword | **Machine Gun Arrows** (20s, on foot): for 4s fires on its own, twice as fast as the bow, in rings of 12 arrows flying out in every direction at once. Each ring is turned a little so the gaps fill in |
 | **Ava**, Shadow | 90 | 6.3 | Throwing Knives, Sword | **Invisibility** (20s, also while riding): invisible for 5s. She (and her mount) fade to a pale, see-through ghost. She can move but not attack. No hunter can see, track or follow her: they stop shooting, ramming, bombing, teleporting and shoving, homing spells lose her, new hunters don't spawn ahead of her, and everyone searches around where she vanished |
 | **Gary**, Runner | 85 | 7.0 | Hunter's Bow, Spear | **Double Speed** (20s, also while riding): double top speed and acceleration for 5s, running straight through trees, rocks and barricades |
 | **Albert**, Swordsman | 130 | 5.6 | Heavy Crossbow, Sword | **Bladestorm** (20s, on foot): spins for 5s with his sword out, slashing every hunter within reach 4 times a second (30 damage each, about 120 a second) and cutting down their shots. He can move, but not fire. No damage can touch him while spinning (lava and Gloom Maws still kill) |
