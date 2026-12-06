@@ -152,7 +152,7 @@ const ABILITIES = {
   rapid:  { name: 'Machine Gun Arrows', icon: '\u{1F3F9}', desc: 'For 4 seconds, fires rings of arrows in every direction at once, all on its own.', cd: 20, dur: 4, foot: true, rate: 2, ring: 12 },
   invis:  { name: 'Invisibility', icon: '\u{1F47B}', desc: 'Turns invisible for 5 seconds. You can move (even riding) but not attack. Hunters can\'t see or follow you, and search where you vanished.', cd: 20, dur: 5 },
   haste:  { name: 'Double Speed', icon: '\u26A1', desc: 'Runs (or rides) at double speed for 5 seconds, straight through trees, rocks and barricades.', cd: 20, dur: 5, speed: 2 },
-  storm:  { name: 'Bladestorm', icon: '\u{1F300}', desc: 'Spins for 5 seconds, slashing every hunter around and cutting down their shots. Invincible while spinning, and you can still move.', cd: 20, dur: 5, foot: true, tick: 0.25, dmg: 30, reach: 1.6, knock: 9 },
+  storm:  { name: 'Bladestorm', icon: '\u{1F300}', desc: 'Spins for 5 seconds, slashing every hunter around and cutting down their shots. Invincible while spinning, and you move 20% faster.', cd: 20, dur: 5, foot: true, speed: 1.2, tick: 0.25, dmg: 30, reach: 1.6, knock: 9 },
   freeze: { name: 'Freeze', icon: '\u2744\uFE0F', desc: 'Freezes every hunter within 18 units solid for 10 seconds, and shatters their shots and spell-bombs.', cd: 30, dur: 0, r: 18, time: 10 },
 };
 const CHARACTERS = {
@@ -2687,6 +2687,7 @@ function updatePlayer(dt) {
   let acc = S.accel * (has ? 1 : 0.55);
   if (m && p.dashT > 0) { maxs *= 1.5; acc *= 2; }
   if (abilOn('haste')) { maxs *= ABILITIES.haste.speed; acc *= ABILITIES.haste.speed; }
+  if (abilOn('storm')) { maxs *= ABILITIES.storm.speed; acc *= ABILITIES.storm.speed; } // Bladestorm: a little quicker on his feet
   p.slowT = (p.slowT || 0) - dt;
   if (p.slowT > 0) {
     maxs *= p.slowK;
