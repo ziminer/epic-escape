@@ -115,7 +115,7 @@ const ET = {
 // vanishes and reappears `near` units from the hero. A frost ring marks the spot and after `warn` seconds
 // an ice blast of radius `r` goes off there: `dmg` damage and slowed to `slow.k` speed for `slow.t` s.
 const WRAITH = { cd: [4.5, 6.5], range: 22, near: [2, 3.5], warn: 0.75, r: 4, dmg: 12, slow: { t: 1.5, k: 0.5 } };
-const DRAGON = { max: 2, len: 22, segs: 18, sweep: 0.25, lead: 0.35, burn: 5, r: 1.05, dmg: 8, tick: 0.45, loot: 6 }; // sweep: seconds for the fire to reach full length
+const DRAGON = { max: 2, len: 22, segs: 18, sweep: 0.25, lead: 0.35, burn: 5, r: 1.05, dmg: 14, tick: 0.45, loot: 6 }; // sweep: seconds for the fire to reach full length
 const ET_LIST = Object.keys(ET);
 const LV_T = [0, 25, 55, 90, 135, 190];
 // Orc boar riders: from this threat level, keep at least `min` charging at you; slow boars spawn within `spread` radians of your heading
@@ -216,7 +216,7 @@ const TRAPS = { minLevel: 2, every: [9, 14], ahead: [24, 30], segs: [4, 7], life
 
 const HAZ = {
   web:     { hold: 1.6, slow: 0.15 },                                            // forest: stuck, dash to tear free
-  tornado: { r: 2.3, dmg: 16, fling: 15, spin: 10, stun: 0.7, speed: 2.6, n: 3, hold: 1.0, lift: 3.4, orbit: 1.3 }, // desert: sweep up, hold aloft, toss; blocks shots
+  tornado: { r: 2.3, dmg: 32, fling: 15, spin: 10, stun: 0.7, speed: 2.6, n: 3, hold: 1.0, lift: 3.4, orbit: 1.3 }, // desert: sweep up, hold aloft, toss; blocks shots
   maw:     { r: 1.25, chew: 5 },                                                 // gloomwood: touch it and you're eaten
 };
 
@@ -2340,7 +2340,7 @@ function bladestorm(dt) {
   sfx('swing');
   for (const e of [...enemies]) {
     const dx = e.x - p.x, dz = e.z - p.z;
-    if (hyp(dx, dz) < reach + unitR(e) && !(flying(e) && e.y > 2)) damageEnemy(e, A.dmg, Math.atan2(dz, dx), A.knock);
+    if (hyp(dx, dz) < reach + unitR(e)) damageEnemy(e, A.dmg, Math.atan2(dz, dx), A.knock);
   }
   for (const pr of [...projs]) if (!pr.friendly && hyp(pr.x - p.x, pr.z - p.z) < reach + 0.5) { burst(pr.x, pr.y, pr.z, SHOTS[pr.type].color, 6, 3); removeEntity(projs, pr); }
   for (let i = 0; i < 6; i++) { const a = Math.random() * TAU; burst(p.x + Math.cos(a) * reach * 0.8, 1, p.z + Math.sin(a) * reach * 0.8, '#dff4ff', 1, 3, 0.12, 1, 0.3); }
