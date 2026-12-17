@@ -52,4 +52,4 @@ Voxel models stack many boxes, and two faces in exactly the same plane flicker (
 ## Profiling
 In the browser console, `epic.prof.on = true`, play for a while, then read `epic.prof.sec`: total and worst time per part of the frame (enemies, chunks, render...), plus `epic.prof.worst` / `worstAt` for the slowest frame. `epic.render` shows draw calls and triangles for the last frame.
 
-To clear your badges while testing, run `epic.resetBadges()` in the console. To start the missions over, run `epic.resetMissions()`.
+To clear your badges while testing, run `epic.resetBadges()` in the console.

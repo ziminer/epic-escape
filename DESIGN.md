@@ -121,7 +121,7 @@ The world is endless and procedurally generated. A single slow noise field decid
 - Pickups: gold coins and healing potions, plus drops from defeated hunters. Both bob, spin and glow: coins are chunky gold voxel coins on a golden ground ring, and potions are glass bottles of glowing red draught with a heart label, a pink ring and a faint beam of light so you can spot them from afar. (Apples on trees are scenery.)
 
 ## Missions
-A short campaign, taken one at a time and in order. Progress is saved between runs (in the browser, like badges), so a mission you finish stays finished, and the next one starts at once, even mid-run.
+A short campaign for each run, taken one at a time and in order. Every run starts again at mission 1; when you finish one, the next starts at once.
 
 | # | Mission | Goal | Hint shown |
 |---|---|---|---|
@@ -130,7 +130,7 @@ A short campaign, taken one at a time and in order. Progress is saved between ru
 | 3 | 🐉 Dragon Tamer | Find a dragon and ride it | A dragon roosts on an island in a lava lake, in the middle of the Burning Wastes; you'll need wings to cross the lava |
 
 - Only the current mission counts: riding a griffin while you're still on mission 1 doesn't finish mission 2.
-- The title screen shows the current mission (or "All 3 missions complete!"). During a run it sits under your health bar with its hint, and disappears once every mission is done.
+- Missions aren't shown on the title screen: each appears only when it comes up during a run. The current one sits under your health bar with its hint, and the line disappears once every mission is done.
 - Finishing one pops up "Mission complete" in the corner with a chime, then a banner names the next mission (shown just after any mount or threat-level banner, so neither is lost). The fall screen lists missions completed that run.
 
 ## Badges

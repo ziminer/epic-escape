@@ -4144,19 +4144,17 @@ function showBadge(b, label = 'Badge earned') {
   setTimeout(() => { el.classList.remove('show'); setTimeout(() => el.remove(), 500); }, 3600);
   sfx('badge');
 }
-// ---------- Missions: a short campaign, taken one at a time, in order; progress is kept between runs ----------
+// ---------- Missions: a short campaign, taken one at a time, in order; every run starts again at the first ----------
 const MISSIONS = [
   { id: 'survive3', icon: '\u{1F480}', name: 'Survive the Hunt', goal: `Survive until threat level 3 ("${LV_NAME[2]}")`, hint: 'Keep moving: grab a mount and stay ahead of the hunters.' },
   { id: 'griffin', icon: '\u{1F985}', name: 'Wings of Gold', goal: 'Find a griffin and ride it', hint: 'Griffins are rare. Gold dots on the map are free creatures: check each one.' },
   { id: 'dragon', icon: '\u{1F409}', name: 'Dragon Tamer', goal: 'Find a dragon and ride it', hint: "A dragon roosts on an island in a lava lake, in the middle of the Burning Wastes. You'll need wings to cross the lava." },
 ];
 let missionIx = 0;
-try { missionIx = clamp(parseInt(localStorage.getItem('epicEscapeMission'), 10) || 0, 0, MISSIONS.length); } catch (e) { /* ignore */ }
 function missionDone(id) {
   const m = MISSIONS[missionIx];
   if (!m || m.id !== id) return; // only the current mission counts
   missionIx++;
-  try { localStorage.setItem('epicEscapeMission', String(missionIx)); } catch (e) { /* ignore */ }
   run.missions.push(m);
   const next = MISSIONS[missionIx];
   showBadge({ icon: m.icon, name: m.name, desc: m.goal + '.' }, 'Mission complete');
@@ -4164,14 +4162,11 @@ function missionDone(id) {
   setTimeout(() => { if (state === 'play') showBanner('Mission complete!', next ? `Next: ${next.goal}` : 'Every mission complete. Legend!', 3.5); }, 2300);
   renderMission();
 }
-// the current mission, on the title screen and in the HUD
+// the current mission, in the HUD (missions only appear once a run is under way)
 function renderMission() {
-  const m = MISSIONS[missionIx], n = MISSIONS.length;
-  const box = $('missionBox'), hudEl = $('missionTxt');
-  if (box) box.innerHTML = m
-    ? `<div class="lbl">Mission ${missionIx + 1} of ${n}</div><b>${m.icon} ${m.name}:</b> ${m.goal}.<div class="mHint">${m.hint}</div>`
-    : `<div class="lbl">Missions</div><b>\u{1F3C6} All ${n} missions complete!</b>`;
-  if (hudEl) { hudEl.classList.toggle('hidden', !m); if (m) hudEl.innerHTML = `\u{1F3AF} Mission ${missionIx + 1}/${n}: ${m.goal}<div class="mHint">${m.hint}</div>`; }
+  const m = MISSIONS[missionIx];
+  const hudEl = $('missionTxt');
+  if (hudEl) { hudEl.classList.toggle('hidden', !m); if (m) hudEl.innerHTML = `\u{1F3AF} Mission ${missionIx + 1}: ${m.goal}<div class="mHint">${m.hint}</div>`; }
 }
 function noteKill(e, how) {
   kills++;
@@ -4216,6 +4211,7 @@ function startGame() {
   FOOT.speed = CHAR().speed;
   slash.geometry.dispose(); slash.geometry = slashGeo(SIDE());
   run = { rode: new Set(), lands: new Set(), earned: [], missions: [] }; badgeT = 0;
+  missionIx = 0; renderMission();
   gtime = 0; level = 1; spawnT = 3; gold = 0; kills = 0; shake = 0; hurtFlash = 0; lastHitBy = ''; deathMsg = ''; curBiome = 'forest'; biomeHold = 0;
   mouse.down = false;
   addMount('horse', 4.5, -2.5).face = Math.PI;
@@ -4626,7 +4622,7 @@ function checkFlicker() {
 // Debug hooks for testing in the console
 window.epic = {
   get state() { return state; }, get player() { return player; }, enemies, mounts, projs,
-  setTime: (t) => { gtime = t; }, missions: () => missionIx, missionDone, resetMissions: () => { missionIx = 0; try { localStorage.removeItem('epicEscapeMission'); } catch (e) { /* ignore */ } renderMission(); }, badges: () => badges, award, resetBadges: () => { badges = {}; try { localStorage.removeItem('epicEscapeBadges'); } catch (e) { /* ignore */ } renderBadgeShelf(); }, PERF, genChunk, buildChunk, lavaSheet, grassField, mergeDeep, buildObstacles, rebuildChunks: () => { for (const c of [...built]) unbuildChunk(c); buildQ.length = 0; for (const c of chunks.values()) c.queued = false; lastChunkKey = ''; }, renderer, prof: PROF, frame: (dt) => frame(dt, true), checkFlicker, VXJ, firewalls, advance: (secs, fps = 60) => { for (let i = 0; i < secs * fps; i++) frame(1 / fps, false); }, LAVA, hero, selectChar, gfx, applyQuality, quality: () => qName, fpsMon, paintGround, addMount, shoot: (a) => shoot(a), twisters, biomeKind, chunks, addTwister,
+  setTime: (t) => { gtime = t; }, missions: () => missionIx, missionDone, badges: () => badges, award, resetBadges: () => { badges = {}; try { localStorage.removeItem('epicEscapeBadges'); } catch (e) { /* ignore */ } renderBadgeShelf(); }, PERF, genChunk, buildChunk, lavaSheet, grassField, mergeDeep, buildObstacles, rebuildChunks: () => { for (const c of [...built]) unbuildChunk(c); buildQ.length = 0; for (const c of chunks.values()) c.queued = false; lastChunkKey = ''; }, renderer, prof: PROF, frame: (dt) => frame(dt, true), checkFlicker, VXJ, firewalls, advance: (secs, fps = 60) => { for (let i = 0; i < secs * fps; i++) frame(1 / fps, false); }, LAVA, hero, selectChar, gfx, applyQuality, quality: () => qName, fpsMon, paintGround, addMount, shoot: (a) => shoot(a), twisters, biomeKind, chunks, addTwister,
   CAM, makeModel, scene, addPickup, pickups, lakeSite, lakeAt, LAKE,
   get render() { return { calls: renderer.info.render.calls, tris: renderer.info.render.triangles }; },
   barricades, snares, setBlockade, bombs, lavaAt, lavaF, biomeB, setLevelT: (t) => { trapT = t; },
