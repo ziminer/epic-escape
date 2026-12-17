@@ -1,6 +1,6 @@
 # Epic Escape
 
-An endless 3D fantasy escape game for the browser. Flee goblin archers, orc hunters, dark mages, dark knights and wraiths, some riding dire wolves, boars, horses, griffins, giant bats or gargoyles, plus riderless dragons at the end. Pick one of five heroes, each with their own weapons and ability. Ride to escape (and ram hunters at speed), or dismount to fight. Cross greenwood, desert and gloomwood, each with its own hazard: spiderwebs, dust devils and Gloom Maws.
+An endless 3D fantasy escape game for the browser. Flee goblin archers, orc hunters, dark mages, dark knights and wraiths, some riding dire wolves, boars, horses, griffins, giant bats or gargoyles, plus riderless dragons at the end. Deep in the Burning Wastes, a dragon you can ride roosts on an island in a lava lake. Pick one of five heroes, each with their own weapons and ability. Ride to escape (and ram hunters at speed), or dismount to fight. Cross greenwood, desert and gloomwood, each with its own hazard: spiderwebs, dust devils and Gloom Maws.
 
 ## Run it
 Start a local web server from this folder. Browsers block ES modules from `file://`, so opening `index.html` directly won't work.
@@ -29,6 +29,7 @@ The gameplay numbers are near the top of `game.js`:
 - `BIOMES`, `BIO_T1`/`BIO_T2`/`BIO_T3`: land colours and lighting, and where one land turns into the next
 - `BIO_SCALE`: how big the lands are (bigger = longer rides between them); `BIO_START_R`: how far around the start is kept Greenwood
 - `LAVA_B`, `LAVA`: where the lava starts inside the Burning Wastes, river width (and minimum width) and layout, how often rock causeways cut the rivers (`gap`), lava lakes, and how wavy and ragged the shores are (`warp`, `rough`, `fine`). Lava is wherever `lavaF` > 0; the drawn lava and the deadly lava always use that same line
+- `LAKE`: dragon lakes (lava ring round an island with a rideable dragon): grid `cell` size, island and lake radii (`ri`, `ro`), how often a qualifying area gets one (`chance`), and how far inside the lava zone it must sit (`inside`)
 - `HAZ`: spiderweb, dust devil and Gloom Maw strength
 - `ORC_HUNT`: how many orc boar riders are kept in the chase, and from which threat level
 - `WRAITH`: how often wraiths teleport, how close to you they land, and their ice blast
@@ -51,4 +52,4 @@ Voxel models stack many boxes, and two faces in exactly the same plane flicker (
 ## Profiling
 In the browser console, `epic.prof.on = true`, play for a while, then read `epic.prof.sec`: total and worst time per part of the frame (enemies, chunks, render...), plus `epic.prof.worst` / `worstAt` for the slowest frame. `epic.render` shows draw calls and triangles for the last frame.
 
-To clear your badges while testing, run `epic.resetBadges()` in the console.
+To clear your badges while testing, run `epic.resetBadges()` in the console. To start the missions over, run `epic.resetMissions()`.

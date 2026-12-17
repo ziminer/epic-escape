@@ -70,6 +70,7 @@ Every sidearm can also cut incoming arrows and spells out of the air within its 
 | War Boar | Slowest, and slow to turn (about 1s for a 90° turn at full speed; pivots much faster when slow, and orc riders ease off to wheel round) | High | 34 | Smashes through trees, rocks and webs at speed. Each smash costs it: a tree cuts its speed to about 60% and holds it to 70% for 0.4s; a rock cuts it to about 35% and holds it to 45% for 0.8s (and hurts the boar more) | Roams wild; Orc Hunters ride them |
 | Griffin | Fast | Lowest | none | Walks on the ground; **[Shift] takes off for 10 seconds** (15s cooldown after landing; Shift again lands early), flying over terrain, lava, webs and Gloom Maws. A warning shows if it's about to land over lava | Rarely found wild (about 1 in 9 wild creatures) |
 | Giant Bat | Fast | Lowest | none | Like the griffin: [Shift] flight for 10 seconds | Only from Dark Mage riders (steal one!) |
+| Dragon | Slow (6.4, about walking pace) | Highest (260) | none | **Always flying**: it never lands, so lava, rocks and water don't matter. **[Shift] breathes fire**: a 16-unit wall of flame straight ahead (3s cooldown) that burns hunters and their mounts for 5 seconds (14 damage every 0.45s) but never you. Kills count as yours. Dismounting over lava is still fatal | Only on the island in a lava lake (see Lands). One roosts over each island; reach it by flying there on a griffin, bat or gargoyle |
 | Dire Wolf | Fast | Low | 16 | — | Only from Goblin riders (steal one!) |
 | Gargoyle | Fast | High | 44 | Living stone with bat wings. Flies; swoops to ram hunters on the ground too | Only from Wraith riders (steal one!) |
 
@@ -112,12 +113,25 @@ The world is endless and procedurally generated. A single slow noise field decid
 | The Greenwood | Meadows, forests, ponds, rocks, ruins | **Spiderwebs**: anyone who runs into one is stuck nearly still for 1.6s, then the web tears. Dash or gallop to break free at once. Boars barge straight through. |
 | The Scorched Sands | Sand, cacti, sandstone, bones, rare oases | **Dust devils** wander the sands. They sweep up anyone they touch (32 damage), whirl them round the funnel high in the air for about a second, then toss them out spinning. You can't act while you're held, and you land wherever you're thrown, lava included. They also swallow arrows and spells that pass through. |
 | The Gloomwood | Dark pines, dead trees, glowing mushrooms, bogs | **Gloom Maws** never move, but they turn their jaws toward anyone near and open wider as you approach. Touching one means being devoured outright, mount and all. Flyers pass over safely. |
-| The Burning Wastes | An ash shore, then black volcanic rock cut by winding rivers and pools of glowing lava. The rivers and pools meander, with ragged, irregular shores full of small bays, points and the odd rock islet. Rivers are always a solid width (never shallow threads) and break off often where the rock forms natural causeways across, so there are many ways through (in sampled areas essentially all the rock is connected). Hexagonal basalt column clusters, crusted boulders along the banks, embers and rising sparks. Deeper in, the rivers widen and lakes appear (roughly 10–35% of the ground is lava, depending on the area). | **Lava**: all lava is deadly, and only lava looks like lava. It's drawn with a hard edge exactly where it turns deadly, and anyone on the ground whose centre crosses that edge burns up instantly, mount and all. Flyers are safe, but dismounting over lava is fatal. Hunters never wander or get jostled in, but a ram knocks them in. |
+| The Burning Wastes | An ash shore, then black volcanic rock cut by winding rivers and pools of glowing lava. The rivers and pools meander, with ragged, irregular shores full of small bays, points and the odd rock islet. Rivers are always a solid width (never shallow threads) and break off often where the rock forms natural causeways across, so there are many ways through (in sampled areas essentially all the rock is connected). Hexagonal basalt column clusters, crusted boulders along the banks, embers and rising sparks. Deeper in, the rivers widen and lakes appear (roughly 10–35% of the ground is lava, depending on the area). **Dragon lakes**: deep in the Wastes, a great round lake of lava (about 26 units out from its centre, with a wobbly shore) surrounds a rocky island (about 11 units across from the centre). There's at most one per 200×200 area, and only where the whole lake fits well inside the lava zone (about 6 in 10 such areas have one). The ring of lava always goes all the way round, and the island is always solid ground. A tame red dragon hovers over each island, wandering but never straying far from it. If it's lost or ridden away, a new one roosts there when you come back. | **Lava**: all lava is deadly, and only lava looks like lava. It's drawn with a hard edge exactly where it turns deadly, and anyone on the ground whose centre crosses that edge burns up instantly, mount and all. Flyers are safe, but dismounting over lava is fatal. Hunters never wander or get jostled in, but a ram knocks them in. |
 
 - In the Burning Wastes the minimap shows the lava in orange at fine detail, so you can spot the rock crossings and plan a route. A hint warns "Lava below! Don't dismount here." while you fly over it.
 - Hazards treat the hero and hunters the same, so you can lure hunters into webs, dust devils and maws. Kills by hazards count toward your score.
 - Trees, cacti, rocks and pillars block movement and projectiles, so use them as cover. Water slows anyone on the ground.
 - Pickups: gold coins and healing potions, plus drops from defeated hunters. Both bob, spin and glow: coins are chunky gold voxel coins on a golden ground ring, and potions are glass bottles of glowing red draught with a heart label, a pink ring and a faint beam of light so you can spot them from afar. (Apples on trees are scenery.)
+
+## Missions
+A short campaign, taken one at a time and in order. Progress is saved between runs (in the browser, like badges), so a mission you finish stays finished, and the next one starts at once, even mid-run.
+
+| # | Mission | Goal | Hint shown |
+|---|---|---|---|
+| 1 | 💀 Survive the Hunt | Survive until threat level 3 ("Pursued") | Keep moving: grab a mount and stay ahead of the hunters |
+| 2 | 🦅 Wings of Gold | Find a griffin and ride it | Griffins are rare; gold dots on the map are free creatures |
+| 3 | 🐉 Dragon Tamer | Find a dragon and ride it | A dragon roosts on an island in a lava lake, in the middle of the Burning Wastes; you'll need wings to cross the lava |
+
+- Only the current mission counts: riding a griffin while you're still on mission 1 doesn't finish mission 2.
+- The title screen shows the current mission (or "All 3 missions complete!"). During a run it sits under your health bar with its hint, and disappears once every mission is done.
+- Finishing one pops up "Mission complete" in the corner with a chime, then a banner names the next mission (shown just after any mount or threat-level banner, so neither is lost). The fall screen lists missions completed that run.
 
 ## Badges
 Simple achievements, each earned within a single run and then kept in this browser (like the best score). A pop-up announces each one the first time it's earned, the game-over screen lists any earned that run, and the title screen shows the whole shelf (greyed out until earned; hover for details).
@@ -129,6 +143,7 @@ Simple achievements, each earned within a single run and then kept in this brows
 | 👺 🐗 🔮 🛡️ 👻 🐉 | Defeat one of each hunter type (goblin, orc, mage, knight, wraith, dragon) |
 | ✨ Signature Move | Use your hero's special ability |
 | 🦅 Sky Rider | Ride a griffin |
+| 🐉 Dragon Rider | Reach a lava lake island and ride its dragon |
 | 🐺 Beast Thief | Ride off on a hunter's creature (dire wolf, bat or gargoyle) |
 | 🏇 Stable Master | Ride 4 different kinds of creature in one run |
 | 💥 Battering Ram | Defeat a hunter by ramming it |
@@ -139,8 +154,8 @@ Simple achievements, each earned within a single run and then kept in this brows
 | ⏳ Five Minutes / 🏆 Unstoppable | Survive 5 / 10 minutes |
 
 ## HUD
-- Health bar, mount health bar, weapon line (your primary and sidearm, or riding status).
-- Two large round icons at the bottom centre: [Q] for the hero's ability and [Shift] for dash (on foot), gallop (riding) or flight (griffin, bat). Each shows:
+- Health bar, mount health bar, weapon line (your primary and sidearm, or riding status), and the current mission with its hint.
+- Two large round icons at the bottom centre: [Q] for the hero's ability and [Shift] for dash (on foot), gallop (riding), flight (griffin, bat) or breathing fire (dragon). Each shows:
   - Ready: a green glow, with a pulse the moment it comes back.
   - Cooling down: a dark sweep and the seconds left.
   - Active: a gold glow and arc, with the seconds left.

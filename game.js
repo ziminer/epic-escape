@@ -63,6 +63,8 @@ const MT = {
   boar:    { name: 'War Boar',       plural: 'War Boars',   speed: 8.2,  accel: 14, hp: 170, r: 0.95, w: 3, ram: 34, smash: true, turn: 1.5 },
   griffin: { name: 'Griffin',        plural: 'Griffins',    speed: 10.2, accel: 17, hp: 70,  r: 0.85, w: 1, ram: 0, fly: true, flyAbility: { dur: 10, cd: 15 } },
   bat:     { name: 'Giant Bat',      plural: 'Giant Bats',  speed: 10.6, accel: 18, hp: 55,  r: 0.8,  w: 0, ram: 0, fly: true, flyAbility: { dur: 10, cd: 15 } },
+  // the island dragon: never found wild elsewhere, always aloft (it can't land), slow, and [Shift] breathes a wall of fire
+  drake:   { name: 'Dragon',         plural: 'Dragons',     speed: 6.4, accel: 9,  hp: 260, r: 1.3,  w: 0, ram: 0, fly: true, lair: true, breath: { cd: 3, len: 16 } },
   wolf:    { name: 'Dire Wolf',      plural: 'Dire Wolves', speed: 10.8, accel: 21, hp: 60,  r: 0.7,  w: 0, ram: 16 },
   gargoyle: { name: 'Gargoyle',      plural: 'Gargoyles',   speed: 11.4, accel: 13, hp: 190, r: 1.05, w: 0, ram: 44, fly: true }, // living stone: tough, hits hardest
 };
@@ -1038,6 +1040,32 @@ function buildModel(type, look) {
       r.barY = 3.4;
       break;
     }
+    case 'drake': {
+      // the rideable island dragon: a red-and-bronze cousin of the wild dragons, a little smaller, saddled
+      const hide = '#7a2a1e', dark = '#5a1e16', gold = '#d8a84a';
+      r = quad({ len: 2.4, legH: 0.6, bodyH: 0.85, width: 0.9, body: hide, legs: dark, belly: gold, chest: '#8a3424', feet: '#2a1410', head: '#8a3424', snout: hide, headL: 1.0, headH: 0.48, headW: 0.48, neck: 0.5, headUp: 0.55, tailL: 2.2, tailSeg: 5, tailT: 1.5, tailDroop: 0.25, claws: true });
+      const sc = 1.2;
+      r.root.scale.setScalar(sc);
+      for (const s of [-1, 1]) {
+        const h = at(new THREE.Group(), -0.15, 0.24, s * 0.17, r.head);
+        h.rotation.z = 1.0; h.rotation.x = s * -0.3;
+        vx(h, 0.1, 0.24, 0.1, '#e8dcc0', 0, 0.12, 0);
+        vx(h, 0.07, 0.2, 0.07, '#f4ead2', -0.04, 0.32, 0, false);
+        vx(r.head, 0.06, 0.08, 0.06, '#f4ead2', 0.88, -0.2, s * 0.14, false); // fangs
+      }
+      vx(r.head, 0.56, 0.08, 0.34, dark, 0.43, -0.23, 0, false); // jaw
+      r.orb = at(boxM(0.14, 0.1, 0.22, GLOW('#ffb02a')), 0.98, -0.13, 0, r.head); // fire in the jaws
+      for (let i = 0; i < 10; i++) { const x = 1.05 - i * 0.24; if (Math.abs(x) > 0.6) vx(r.root, 0.14, 0.22 - (i % 2) * 0.07, 0.1, gold, x, r.seat + 0.05, 0, false); } // back spines, clear of the saddle
+      for (let i = 0; i < 5; i++) vx(r.tail, 0.12, 0.15, 0.08, gold, -0.2 - i * 0.42, 0.1, 0, false);
+      const tip = at(new THREE.Group(), -2.2, -0.1, 0, r.tail);
+      vx(tip, 0.3, 0.08, 0.4, gold, 0, 0, 0);
+      for (let i = 0; i < 5; i++) vx(r.root, 0.32, 0.05, 0.68, '#e8b85a', 0.8 - i * 0.4, 0.6, 0, false); // belly plates
+      saddle(r, 0.7, 0.86, '#3a1a12', '#1e2a4a', gold);
+      addWings(r, 0.35, r.seat - 0.05, 3.1, 1.4, '#a8422c', true);
+      eyes(r, 0.4, 0.1, 0.19, '#ffd36a', 0.08);
+      r.seat *= sc; // the rider sits on the scaled-up back
+      break;
+    }
     case 'gargoyle': {
       // a crouching beast of living stone: heavy brow, curled horns, stubby tail, stone bat wings
       const stone = '#7c7a82', dark = '#5e5c66', light = '#9a98a0';
@@ -1180,6 +1208,32 @@ function biomeMix(b) {
 }
 
 // Signed "lava-ness": > 0 is molten (the bigger, the deeper into a river or lake)
+// Lava lakes (deep in the Burning Wastes): a ring of lava round an island where a wild dragon roosts.
+// At most one per `cell`-sized square of the world, only where the whole lake sits well inside the lava
+// zone. ri/ro: island and lake radii (they wobble round the shore); k: field slope per unit.
+const LAKE = { cell: 200, margin: 46, ri: 11, ro: 26, k: 0.02, chance: 0.8, inside: 0.012 };
+const lakeCache = new Map();
+function lakeSite(gx, gz) {
+  const key = gx + ',' + gz + ',' + SEED;
+  let L = lakeCache.get(key);
+  if (L !== undefined) return L;
+  L = null;
+  const h = (i) => (hash(gx * 7 + i, gz * 13 - i, SEED ^ 0x1a6e) >>> 0) / 4294967296;
+  const span = LAKE.cell - LAKE.margin * 2;
+  const x = gx * LAKE.cell + LAKE.margin + h(1) * span, z = gz * LAKE.cell + LAKE.margin + h(2) * span;
+  if (h(3) < LAKE.chance && biomeB(x, z) > LAVA_B + LAKE.inside) {
+    let ok = true;
+    for (let i = 0; i < 12 && ok; i++) { const a = (i / 12) * TAU, d = LAKE.ro * 1.35 + 4; if (biomeB(x + Math.cos(a) * d, z + Math.sin(a) * d) < LAVA_B + LAKE.inside * 0.4) ok = false; }
+    if (ok) L = { x, z, p1: h(4) * TAU, p2: h(5) * TAU, p3: h(6) * TAU, p4: h(7) * TAU, dragon: null };
+  }
+  lakeCache.set(key, L);
+  return L;
+}
+function lakeAt(x, z) { return lakeSite(Math.floor(x / LAKE.cell), Math.floor(z / LAKE.cell)); }
+// island and lake shore radius in direction a (wobbly, so neither is a circle)
+const lakeRi = (L, a) => LAKE.ri * (1 + 0.16 * Math.sin(3 * a + L.p1) + 0.08 * Math.sin(5 * a + L.p2));
+const lakeRo = (L, a) => LAKE.ro * (1 + 0.14 * Math.sin(2 * a + L.p3) + 0.07 * Math.sin(5 * a + L.p4));
+
 function lavaF(x, z) {
   const b = biomeB(x, z);
   if (b < LAVA_B) return -1;
@@ -1199,7 +1253,18 @@ function lavaF(x, z) {
   // ragged shoreline: small bays and points along every edge
   const rs = LAVA.roughScale, fs = LAVA.fineScale;
   const rough = (vnoise(x0 / rs + 71.3, z0 / rs - 18.4) - 0.5) * LAVA.rough + (vnoise(x0 / fs - 9.7, z0 / fs + 33.1) - 0.5) * LAVA.fine;
-  return Math.max(river, lake) + rough;
+  let f = Math.max(river, lake);
+  // a dragon's island lake: lava all round the ring, and the island itself always solid ground
+  const L = lakeAt(x0, z0);
+  if (L) {
+    const dx = x0 - L.x, dz = z0 - L.z, d = hyp(dx, dz);
+    if (d < LAKE.ro * 1.35) {
+      const a = Math.atan2(dz, dx), ri = lakeRi(L, a);
+      const ring = Math.min(lakeRo(L, a) - d, d - ri) * LAKE.k;
+      f = d < ri ? ring : Math.max(f, ring);
+    }
+  }
+  return f + rough;
 }
 // Is this spot molten lava? Exactly where it's drawn (judged at a unit's centre)
 function lavaAt(x, z) { return lavaF(x, z) > 0; }
@@ -2056,6 +2121,7 @@ function clearWorld() {
   for (const c of built) scene.remove(c.group);
   built.clear();
   chunks.clear();
+  lakeCache.clear();
   buildQ.length = 0;
   lastChunkKey = '';
   barricades.length = 0; trapT = 8;
@@ -2393,6 +2459,7 @@ function mountTip(type) {
     bat: 'A stolen giant bat! [Shift] to take off for 10s. (Too light to ram.)',
     wolf: 'A stolen dire wolf. Quick and nimble, with a light ram.',
     gargoyle: 'A stolen gargoyle! Living stone that flies, and rams harder than anything.',
+    drake: 'You tamed a dragon! Slow, but always aloft. [Shift] breathes a wall of fire. Don\'t dismount over lava!',
   }[type] + ' (Dismount to shoot.)';
 }
 
@@ -2408,6 +2475,7 @@ function nearestMount(maxD) {
 
 function dash() {
   const p = player;
+  if (p.mount && MT[p.mount.type].breath) { if ((p.breathCd || 0) <= 0 && !p.breath) heroBreath(); return; } // the dragon breathes fire
   if (p.dashCd > 0 && !(p.mount && MT[p.mount.type].flyAbility)) return;
   if (p.webT > 0) { p.webT = 0; burst(p.x, 0.6, p.z, '#f4f4ee', 12, 4, 0.12, 2); sfx('tear'); } // tear free
   const FA = p.mount && MT[p.mount.type].flyAbility;
@@ -2672,6 +2740,8 @@ function updatePlayer(dt) {
   // flight timer for a griffin or bat: when it runs out, land and start the cooldown
   if (p.flyT > 0) { p.flyT -= dt; if (p.flyT <= 0 || !m || !MT[m.type].flyAbility) { p.flyT = 0; p.flyCd = MT.griffin.flyAbility.cd; } }
   else p.flyCd = (p.flyCd || 0) - dt;
+  p.breathCd = (p.breathCd || 0) - dt;
+  if (p.breath) { if (m && MT[m.type].breath) breathStep(p, dt); else p.breath = null; }
   p.dashCd -= dt; p.dashT -= dt; p.atkCd -= dt; p.swing -= dt; p.inv -= dt; p.aimT -= dt; p.noAtkT -= dt;
   p.webT -= dt; p.webImm -= dt; p.stunT -= dt; p.tornCd -= dt; p.knockT -= dt; p.spikeT -= dt; p.trapMsgT -= dt;
   p.abilCd -= dt; p.abilT -= dt; p.noAbilT -= dt; p.invisMsgT -= dt;
@@ -2737,22 +2807,43 @@ function updateMounts(dt) {
     const md = player ? hyp(m.x - player.x, m.z - player.z) : 0;
     if (md > 160) { removeEntity(mounts, m); continue; }
     m.rig.g.visible = md < FAR_HIDE;
+    const aloft = MT[m.type].lair; // the island dragon never lands: lava and rocks don't matter to it
     m.wt -= dt;
     if (m.wt <= 0) {
       m.wt = rand(1.5, 4);
       m.wdir = Math.random() * TAU;
-      m.wspd = Math.random() < 0.45 ? 0 : rand(0.8, 2);
+      m.wspd = Math.random() < (aloft ? 0.25 : 0.45) ? 0 : rand(0.8, 2);
     }
-    if (m.wspd > 0 && lavaAt(m.x + Math.cos(m.wdir) * 2.5, m.z + Math.sin(m.wdir) * 2.5)) m.wdir += Math.PI;
+    // it circles its island, never straying far out over the lake
+    if (m.home && hyp(m.x - m.home.x, m.z - m.home.z) > m.home.r) { m.wdir = Math.atan2(m.home.z - m.z, m.home.x - m.x) + rand(-0.5, 0.5); m.wspd = Math.max(m.wspd, 1.5); m.wt = Math.max(m.wt, 1.5); }
+    if (!aloft && m.wspd > 0 && lavaAt(m.x + Math.cos(m.wdir) * 2.5, m.z + Math.sin(m.wdir) * 2.5)) m.wdir += Math.PI;
     m.vx += (Math.cos(m.wdir) * m.wspd - m.vx) * Math.min(1, dt * 2);
     m.vz += (Math.sin(m.wdir) * m.wspd - m.vz) * Math.min(1, dt * 2);
     m.x += m.vx * dt; m.z += m.vz * dt;
-    collideObs(m, MT[m.type].r);
+    if (!aloft) collideObs(m, MT[m.type].r);
     const sp = hyp(m.vx, m.vz);
     if (sp > 0.3) m.face += angDiff(m.face, Math.atan2(m.vz, m.vx)) * Math.min(1, dt * 4);
     m.phase += sp * dt * 1.6;
-    m.y += (0 - m.y) * Math.min(1, dt * 3);
-    if (lavaAt(m.x, m.z)) { burst(m.x, 0.6, m.z, '#ff8a2a', 20, 5, 0.24, 6); removeEntity(mounts, m); }
+    m.y += ((aloft ? FLY_ALT + Math.sin(clockT * 1.3 + m.x) * 0.3 : 0) - m.y) * Math.min(1, dt * 3);
+    if (!aloft && lavaAt(m.x, m.z)) { burst(m.x, 0.6, m.z, '#ff8a2a', 20, 5, 0.24, 6); removeEntity(mounts, m); }
+  }
+}
+
+// Each lava lake near the hero has its dragon roosting over the island (a new one if the last flew off or was lost)
+let lairT = 0;
+function updateLairs(dt) {
+  lairT -= dt;
+  if (lairT > 0 || !player) return;
+  lairT = 0.5;
+  const gx = Math.floor(player.x / LAKE.cell), gz = Math.floor(player.z / LAKE.cell);
+  for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) {
+    const L = lakeSite(gx + i, gz + j);
+    if (!L || hyp(L.x - player.x, L.z - player.z) > 110) continue;
+    if (L.dragon && (mounts.includes(L.dragon) || L.dragon.rider)) continue;
+    const m = addMount('drake', L.x + rand(-3, 3), L.z + rand(-3, 3));
+    m.y = FLY_ALT;
+    m.home = { x: L.x, z: L.z, r: LAKE.ri * 0.9 };
+    L.dragon = m;
   }
 }
 
@@ -2984,25 +3075,34 @@ function startBreath(e) {
   e.breath = { dir, t: 0, n: 0, x0: e.x + Math.cos(dir) * 1.5, z0: e.z + Math.sin(dir) * 1.5 };
   sfx('breath', { d: dP(e.x, e.z) });
 }
+// The hero's dragon breathes the same fire, straight ahead; it burns hunters but never the hero
+function heroBreath() {
+  const p = player, B = MT[p.mount.type].breath;
+  p.breathCd = B.cd;
+  const dir = p.face;
+  p.breath = { dir, t: 0, n: 0, x0: p.x + Math.cos(dir) * 2.4, z0: p.z + Math.sin(dir) * 2.4, len: B.len, friendly: true };
+  sfx('breath');
+  shake = Math.max(shake, 0.2);
+}
 function breathStep(e, dt) {
-  const B = e.breath, D = DRAGON;
+  const B = e.breath, D = DRAGON, len = B.len || D.len, segs = Math.round(D.segs * len / D.len);
   B.t += dt;
-  e.face = B.dir;
+  if (!B.friendly) e.face = B.dir;
   const mouthX = e.x + Math.cos(B.dir) * 2.2, mouthZ = e.z + Math.sin(B.dir) * 2.2, mouthY = e.y + 1.4;
   // the stream: sparks pouring from the jaws to where the fire is landing
-  const want = Math.min(D.segs, Math.floor(B.t / D.sweep * D.segs) + 1);
+  const want = Math.min(segs, Math.floor(B.t / D.sweep * segs) + 1);
   while (B.n < want) {
-    const k = (B.n + 0.5) / D.segs, x = B.x0 + Math.cos(B.dir) * D.len * k, z = B.z0 + Math.sin(B.dir) * D.len * k;
-    if (!lavaAt(x, z)) addFire(x, z);
+    const k = (B.n + 0.5) / segs, x = B.x0 + Math.cos(B.dir) * len * k, z = B.z0 + Math.sin(B.dir) * len * k;
+    if (!lavaAt(x, z)) addFire(x, z, B.friendly);
     for (let i = 0; i < 3; i++) {
       const f = Math.random();
       burst(mouthX + (x - mouthX) * f, mouthY * (1 - f) + 0.4, mouthZ + (z - mouthZ) * f, i ? '#ff8a2a' : '#ffd36a', 1, 1.2, 0.3, 1, 0.35);
     }
     B.n++;
   }
-  if (B.n >= D.segs) e.breath = null;
+  if (B.n >= segs) e.breath = null;
 }
-function addFire(x, z) {
+function addFire(x, z, friendly = false) {
   const g = new THREE.Group();
   g.position.set(x, 0, z);
   const scorch = at(new THREE.Mesh(DISC, SCORCH_MAT), 0, 0.03, 0, g);
@@ -3015,7 +3115,7 @@ function addFire(x, z) {
     flames.push(f);
   }
   scene.add(g);
-  firewalls.push({ x, z, t: 0, g, flames });
+  firewalls.push({ x, z, t: 0, g, flames, friendly });
 }
 function updateFire(dt) {
   const p = player, D = DRAGON;
@@ -3033,12 +3133,14 @@ function updateFire(dt) {
   }
   if (!firewalls.length || !p) return;
   // anyone on the ground standing in the flames burns
-  const inFire = (u) => u.y < 1.5 && !flying(u) && firewalls.some((f) => f.t > 0.15 && hyp(f.x - u.x, f.z - u.z) < D.r + unitR(u) * 0.4);
+  // (the hero's own dragon fire never burns the hero)
+  const inFire = (u, mine) => u.y < 1.5 && !flying(u) && firewalls.find((f) => f.t > 0.15 && (mine || !f.friendly) && hyp(f.x - u.x, f.z - u.z) < D.r + unitR(u) * 0.4);
   p.fireCd = (p.fireCd || 0) - dt;
-  if (p.fireCd <= 0 && inFire(p)) { p.fireCd = D.tick; hurtPlayer(D.dmg, 'Dragon'); burst(p.x, 0.8, p.z, '#ff8a2a', 8, 3, 0.16, 3); }
+  if (p.fireCd <= 0 && inFire(p, false)) { p.fireCd = D.tick; hurtPlayer(D.dmg, 'Dragon'); burst(p.x, 0.8, p.z, '#ff8a2a', 8, 3, 0.16, 3); }
   for (const e of [...enemies]) {
     e.fireCd = (e.fireCd || 0) - dt;
-    if (e.fireCd <= 0 && inFire(e)) { e.fireCd = D.tick; burst(e.x, 0.8, e.z, '#ff8a2a', 6, 3, 0.14, 3); dmgSrc = 'hazard'; damageEnemy(e, D.dmg, Math.random() * TAU, 1); dmgSrc = ''; }
+    const f = e.fireCd <= 0 && inFire(e, true);
+    if (f) { e.fireCd = D.tick; burst(e.x, 0.8, e.z, '#ff8a2a', 6, 3, 0.14, 3); dmgSrc = f.friendly ? '' : 'hazard'; damageEnemy(e, D.dmg, Math.random() * TAU, 1); dmgSrc = ''; }
   }
 }
 
@@ -3764,8 +3866,9 @@ function syncModels() {
     const sp = hyp(m.vx, m.vz);
     const fl = m.y > 0.4;
     animRig(r, m.phase, fl ? 0.15 : clamp(sp / 3, 0, 1), t);
-    flapWings(r, fl, t);
+    flapWings(r, fl, t, m.rider && m.rider.breath ? 4 : 9);
     if (fl && r.legs) for (const l of r.legs) l.rotation.z = 0.7;
+    if (r.orb) r.orb.scale.setScalar(m.rider && m.rider.breath ? 2.4 : 1);
   }
   for (const e of enemies) {
     const r = e.rig;
@@ -3892,8 +3995,11 @@ function updateHUD(dt) {
   if (p.abilT > 0) setCd('cdAbil', 'active', A.icon, A.name, p.abilT, A.dur);
   else if (p.abilCd > 0) setCd('cdAbil', 'cool', A.icon, A.name, p.abilCd, A.cd);
   else setCd('cdAbil', A.foot && p.mount ? 'locked' : 'ready', A.icon, A.foot && p.mount ? 'On foot only' : A.name);
-  const FA = p.mount && MT[p.mount.type].flyAbility;
-  if (FA) {
+  const FA = p.mount && MT[p.mount.type].flyAbility, BR = p.mount && MT[p.mount.type].breath;
+  if (BR) {
+    if (p.breathCd > 0) setCd('cdDash', 'cool', '\u{1F525}', 'Breathe fire', p.breathCd, BR.cd);
+    else setCd('cdDash', 'ready', '\u{1F525}', 'Breathe fire');
+  } else if (FA) {
     if (p.flyT > 0) setCd('cdDash', 'active', '\u{1F985}', 'Flying · land', p.flyT, FA.dur);
     else if (p.flyCd > 0) setCd('cdDash', 'cool', '\u{1F985}', 'Fly', p.flyCd, FA.cd);
     else setCd('cdDash', 'ready', '\u{1F985}', 'Fly');
@@ -4003,6 +4109,7 @@ const BADGES = [
   { id: 'k_dragon', icon: '🐉', name: 'Dragonslayer', desc: 'Defeat a Dragon.' },
   { id: 'ability', icon: '✨', name: 'Signature Move', desc: "Use your hero's special ability." },
   { id: 'griffin', icon: '🦅', name: 'Sky Rider', desc: 'Ride a griffin.' },
+  { id: 'dragonrider', icon: '🐉', name: 'Dragon Rider', desc: 'Reach a lava lake island and ride its dragon.' },
   { id: 'steal', icon: '🐺', name: 'Beast Thief', desc: "Ride off on a hunter's creature (dire wolf, bat or gargoyle)." },
   { id: 'stable', icon: '🏇', name: 'Stable Master', desc: 'Ride 4 different kinds of creature in one run.' },
   { id: 'ram', icon: '💥', name: 'Battering Ram', desc: 'Defeat a hunter by ramming it.' },
@@ -4017,7 +4124,7 @@ const BADGES = [
 const BADGE_BY = Object.fromEntries(BADGES.map((b) => [b.id, b]));
 let badges = {};
 try { badges = JSON.parse(localStorage.getItem('epicEscapeBadges') || '{}') || {}; } catch (e) { badges = {}; }
-let run = { rode: new Set(), lands: new Set(), earned: [] };
+let run = { rode: new Set(), lands: new Set(), earned: [], missions: [] };
 let dmgSrc = ''; // what is dealing the damage right now ('ram', 'hazard'), for kill badges
 function award(id) {
   if (badges[id] || !BADGE_BY[id]) return;
@@ -4027,15 +4134,44 @@ function award(id) {
   showBadge(BADGE_BY[id]);
   renderBadgeShelf();
 }
-function showBadge(b) {
+function showBadge(b, label = 'Badge earned') {
   const box = $('badgePops');
   const el = document.createElement('div');
   el.className = 'badgePop';
-  el.innerHTML = `<span class="bIcon">${b.icon}</span><span><b>Badge earned: ${b.name}</b><br>${b.desc}</span>`;
+  el.innerHTML = `<span class="bIcon">${b.icon}</span><span><b>${label}: ${b.name}</b><br>${b.desc}</span>`;
   box.appendChild(el);
   requestAnimationFrame(() => el.classList.add('show'));
   setTimeout(() => { el.classList.remove('show'); setTimeout(() => el.remove(), 500); }, 3600);
   sfx('badge');
+}
+// ---------- Missions: a short campaign, taken one at a time, in order; progress is kept between runs ----------
+const MISSIONS = [
+  { id: 'survive3', icon: '\u{1F480}', name: 'Survive the Hunt', goal: `Survive until threat level 3 ("${LV_NAME[2]}")`, hint: 'Keep moving: grab a mount and stay ahead of the hunters.' },
+  { id: 'griffin', icon: '\u{1F985}', name: 'Wings of Gold', goal: 'Find a griffin and ride it', hint: 'Griffins are rare. Gold dots on the map are free creatures: check each one.' },
+  { id: 'dragon', icon: '\u{1F409}', name: 'Dragon Tamer', goal: 'Find a dragon and ride it', hint: "A dragon roosts on an island in a lava lake, in the middle of the Burning Wastes. You'll need wings to cross the lava." },
+];
+let missionIx = 0;
+try { missionIx = clamp(parseInt(localStorage.getItem('epicEscapeMission'), 10) || 0, 0, MISSIONS.length); } catch (e) { /* ignore */ }
+function missionDone(id) {
+  const m = MISSIONS[missionIx];
+  if (!m || m.id !== id) return; // only the current mission counts
+  missionIx++;
+  try { localStorage.setItem('epicEscapeMission', String(missionIx)); } catch (e) { /* ignore */ }
+  run.missions.push(m);
+  const next = MISSIONS[missionIx];
+  showBadge({ icon: m.icon, name: m.name, desc: m.goal + '.' }, 'Mission complete');
+  // the big banner waits a moment, so the mount tip or threat-level banner that came with it isn't lost
+  setTimeout(() => { if (state === 'play') showBanner('Mission complete!', next ? `Next: ${next.goal}` : 'Every mission complete. Legend!', 3.5); }, 2300);
+  renderMission();
+}
+// the current mission, on the title screen and in the HUD
+function renderMission() {
+  const m = MISSIONS[missionIx], n = MISSIONS.length;
+  const box = $('missionBox'), hudEl = $('missionTxt');
+  if (box) box.innerHTML = m
+    ? `<div class="lbl">Mission ${missionIx + 1} of ${n}</div><b>${m.icon} ${m.name}:</b> ${m.goal}.<div class="mHint">${m.hint}</div>`
+    : `<div class="lbl">Missions</div><b>\u{1F3C6} All ${n} missions complete!</b>`;
+  if (hudEl) { hudEl.classList.toggle('hidden', !m); if (m) hudEl.innerHTML = `\u{1F3AF} Mission ${missionIx + 1}/${n}: ${m.goal}<div class="mHint">${m.hint}</div>`; }
 }
 function noteKill(e, how) {
   kills++;
@@ -4048,13 +4184,14 @@ function noteKill(e, how) {
 }
 function noteRide(type) {
   run.rode.add(type);
-  if (type === 'griffin') award('griffin');
-  if (MT[type].w === 0) award('steal'); // creatures only hunters bring: wolf, bat, gargoyle
+  if (type === 'griffin') { award('griffin'); missionDone('griffin'); }
+  if (MT[type].w === 0 && !MT[type].lair) award('steal'); // creatures only hunters bring: wolf, bat, gargoyle
+  if (type === 'drake') { award('dragonrider'); missionDone('dragon'); }
   if (run.rode.size >= 4) award('stable');
 }
 function noteProgress() { // checked about once a second during play
   if (gold >= 50) award('gold50');
-  if (level >= 3) award('lvl3');
+  if (level >= 3) { award('lvl3'); missionDone('survive3'); }
   if (level >= LV_T.length) award('legendary');
   if (gtime >= 300) award('min5');
   if (gtime >= 600) award('min10');
@@ -4078,7 +4215,7 @@ function startGame() {
   player = newPlayer();
   FOOT.speed = CHAR().speed;
   slash.geometry.dispose(); slash.geometry = slashGeo(SIDE());
-  run = { rode: new Set(), lands: new Set(), earned: [] }; badgeT = 0;
+  run = { rode: new Set(), lands: new Set(), earned: [], missions: [] }; badgeT = 0;
   gtime = 0; level = 1; spawnT = 3; gold = 0; kills = 0; shake = 0; hurtFlash = 0; lastHitBy = ''; deathMsg = ''; curBiome = 'forest'; biomeHold = 0;
   mouse.down = false;
   addMount('horse', 4.5, -2.5).face = Math.PI;
@@ -4115,6 +4252,7 @@ function gameOver() {
   const how = deathMsg || (lastHitBy ? `Slain by a ${lastHitBy}` : '');
   $('overCause').textContent = how ? `${how} at threat level "${LV_NAME[level - 1]}"` : '';
   $('overStats').innerHTML = `Survived <b>${fmtTime(gtime)}</b> · Gold <b>${gold}</b> · Kills <b>${kills}</b><br>Score <b>${s}</b>${isBest ? ' · <b>New best!</b>' : ` · Best <b>${best}</b>`}` +
+    run.missions.map((m) => `<div class="runBadges">Mission complete: ${m.icon} ${m.name}</div>`).join('') +
     (run.earned.length ? `<div class="runBadges">New badges: ${run.earned.map((id) => `<span title="${BADGE_BY[id].desc}">${BADGE_BY[id].icon} ${BADGE_BY[id].name}</span>`).join(' · ')}</div>` : '');
   setTimeout(() => { if (state === 'over') $('over').classList.remove('hidden'); }, 900);
   hud.classList.add('hidden');
@@ -4248,6 +4386,7 @@ function buildCharUI() {
 initPreview();
 buildCharUI();
 renderBadgeShelf();
+renderMission();
 buildAudioUI();
 rebuildPreview();
 
@@ -4429,6 +4568,7 @@ function frame(raw, draw = true) {
     animMaws(clockT);
     updateLavaFx(dt);
     updateMounts(dt);
+    updateLairs(dt);
     updateParticles(dt); if (pf) lap('fx+mounts');
     updateChunks(player && state !== 'menu' ? player.x : camTarget.x, player && state !== 'menu' ? player.z : camTarget.z); if (pf) lap('chunks');
     if (state !== 'over') syncModels(); if (pf) lap('sync');
@@ -4486,8 +4626,8 @@ function checkFlicker() {
 // Debug hooks for testing in the console
 window.epic = {
   get state() { return state; }, get player() { return player; }, enemies, mounts, projs,
-  setTime: (t) => { gtime = t; }, badges: () => badges, award, resetBadges: () => { badges = {}; try { localStorage.removeItem('epicEscapeBadges'); } catch (e) { /* ignore */ } renderBadgeShelf(); }, PERF, genChunk, buildChunk, lavaSheet, grassField, mergeDeep, buildObstacles, rebuildChunks: () => { for (const c of [...built]) unbuildChunk(c); buildQ.length = 0; for (const c of chunks.values()) c.queued = false; lastChunkKey = ''; }, renderer, prof: PROF, frame: (dt) => frame(dt, true), checkFlicker, VXJ, firewalls, advance: (secs, fps = 60) => { for (let i = 0; i < secs * fps; i++) frame(1 / fps, false); }, LAVA, hero, selectChar, gfx, applyQuality, quality: () => qName, fpsMon, paintGround, addMount, shoot: (a) => shoot(a), twisters, biomeKind, chunks, addTwister,
-  CAM, makeModel, scene, addPickup, pickups,
+  setTime: (t) => { gtime = t; }, missions: () => missionIx, missionDone, resetMissions: () => { missionIx = 0; try { localStorage.removeItem('epicEscapeMission'); } catch (e) { /* ignore */ } renderMission(); }, badges: () => badges, award, resetBadges: () => { badges = {}; try { localStorage.removeItem('epicEscapeBadges'); } catch (e) { /* ignore */ } renderBadgeShelf(); }, PERF, genChunk, buildChunk, lavaSheet, grassField, mergeDeep, buildObstacles, rebuildChunks: () => { for (const c of [...built]) unbuildChunk(c); buildQ.length = 0; for (const c of chunks.values()) c.queued = false; lastChunkKey = ''; }, renderer, prof: PROF, frame: (dt) => frame(dt, true), checkFlicker, VXJ, firewalls, advance: (secs, fps = 60) => { for (let i = 0; i < secs * fps; i++) frame(1 / fps, false); }, LAVA, hero, selectChar, gfx, applyQuality, quality: () => qName, fpsMon, paintGround, addMount, shoot: (a) => shoot(a), twisters, biomeKind, chunks, addTwister,
+  CAM, makeModel, scene, addPickup, pickups, lakeSite, lakeAt, LAKE,
   get render() { return { calls: renderer.info.render.calls, tris: renderer.info.render.triangles }; },
   barricades, snares, setBlockade, bombs, lavaAt, lavaF, biomeB, setLevelT: (t) => { trapT = t; },
   tp: (x, z) => { player.x = x; player.z = z; player.vx = player.vz = 0; if (player.mount) { player.mount.x = x; player.mount.z = z; } },
